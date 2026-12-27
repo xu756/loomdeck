@@ -88,7 +88,7 @@ export function QuickLinksPanel() {
     }
     const next: QuickLink = {
       id: createId('ql'),
-      title: tabTitle.slice(0, 26) || extractHostname(tabUrl),
+      title: tabTitle.slice(0, 22) || extractHostname(tabUrl),
       url: tabUrl,
       iconType: 'site',
     };
@@ -114,24 +114,9 @@ export function QuickLinksPanel() {
   };
 
   return (
-    <section className="space-y-2.5">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          {t(lang, 'quickLinksTitle')}
-        </h2>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-          onClick={openCreateDialog}
-        >
-          <Plus className="h-3.5 w-3.5" />
-          <span>{t(lang, 'addQuickLink')}</span>
-        </Button>
-      </div>
-
-      {/* Explicit CSS grid tracks for predictable cross-row reordering */}
-      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+    <section aria-label={t(lang, 'quickLinksTitle')} className="space-y-3">
+      {/* Explicit CSS grid tracks for predictable drag-and-drop across rows */}
+      <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
         {links.map((link) => {
           const initial = (link.title || extractHostname(link.url)).charAt(0).toUpperCase();
           return (
@@ -143,20 +128,20 @@ export function QuickLinksPanel() {
               onDrop={() => handleDropOn(link.id)}
               onDragEnd={() => setDragId(null)}
               className={cn(
-                'group relative flex flex-col items-center justify-center gap-1.5 rounded-xl border border-border/75 bg-card/75 px-2 py-3 text-center transition-all hover:border-primary/40 hover:bg-card',
+                'paper-surface group relative flex flex-col items-center justify-center gap-2 rounded-2xl border border-border/75 px-3 py-4 text-center transition-all hover:-translate-y-0.5 hover:border-primary/45',
                 dragId === link.id && 'opacity-50 scale-95',
               )}
             >
               <a
                 href={link.url}
-                className="flex flex-col items-center gap-1.5 w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+                className="flex w-full flex-col items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div
-                  className="flex items-center justify-center rounded-xl bg-secondary/75 text-foreground/90 border border-border/50"
-                  style={{ width: theme.iconSize * 0.78, height: theme.iconSize * 0.78 }}
+                  className="flex items-center justify-center rounded-xl border border-border/50 bg-secondary/80 text-foreground/90 shadow-2xs"
+                  style={{ width: theme.iconSize * 0.85, height: theme.iconSize * 0.85 }}
                 >
                   {link.iconType === 'emoji' ? (
-                    <span className="text-base leading-none">{link.iconValue || '🔖'}</span>
+                    <span className="text-lg leading-none">{link.iconValue || '🔖'}</span>
                   ) : (
                     <img
                       src={getFaviconUrl(link.url, 32)}
@@ -182,7 +167,7 @@ export function QuickLinksPanel() {
                 </span>
               </a>
 
-              <div className="absolute right-1 top-1 flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+              <div className="absolute right-1.5 top-1.5 flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                 <button
                   type="button"
                   onClick={(e) => {
@@ -190,7 +175,7 @@ export function QuickLinksPanel() {
                     openEditDialog(link);
                   }}
                   aria-label="Edit link"
-                  className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+                  className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
                 >
                   <Pencil className="h-3 w-3" />
                 </button>
@@ -201,7 +186,7 @@ export function QuickLinksPanel() {
                     handleDelete(link.id);
                   }}
                   aria-label="Remove link"
-                  className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-destructive cursor-pointer"
+                  className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-destructive cursor-pointer"
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>
@@ -209,6 +194,21 @@ export function QuickLinksPanel() {
             </div>
           );
         })}
+
+        {/* Quiet inline Add Quick Link tile */}
+        <button
+          type="button"
+          onClick={openCreateDialog}
+          className="paper-surface flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border/85 px-3 py-4 text-center text-muted-foreground transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <div
+            className="flex items-center justify-center rounded-xl bg-secondary/50"
+            style={{ width: theme.iconSize * 0.85, height: theme.iconSize * 0.85 }}
+          >
+            <Plus className="h-4 w-4" />
+          </div>
+          <span className="text-xs font-medium">{t(lang, 'addQuickLink')}</span>
+        </button>
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -230,7 +230,7 @@ export function QuickLinksPanel() {
 
           <Tabs defaultValue="url">
             {!editingLink && (
-              <TabsList className="w-full grid grid-cols-2">
+              <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="url">{lang === 'zh-CN' ? '手动输入' : 'By URL'}</TabsTrigger>
                 <TabsTrigger value="tabs">
                   {lang === 'zh-CN' ? '从打开的标签页' : 'From open tabs'}

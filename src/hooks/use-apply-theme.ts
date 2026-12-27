@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { getWallpaperPreset } from '@/lib/wallpapers';
 import type { ThemeSettings } from '@/types';
 
 export function useApplyTheme(settings: ThemeSettings | undefined) {
@@ -16,14 +17,16 @@ export function useApplyTheme(settings: ThemeSettings | undefined) {
       root.classList.remove('dark');
     }
 
-    if (settings.backgroundImage) {
-      document.body.style.backgroundImage = `linear-gradient(rgba(0,0,0,0.08), rgba(0,0,0,0.08)), url(${settings.backgroundImage})`;
-      document.body.style.backgroundSize = 'cover';
-      document.body.style.backgroundPosition = 'center';
+    const hasImage = Boolean(settings.backgroundImage?.trim());
+    const preset = getWallpaperPreset(settings.backgroundPreset ?? 'none');
+    const hasWallpaper = hasImage || preset.id !== 'none';
+
+    root.setAttribute('data-has-wallpaper', hasWallpaper ? 'true' : 'false');
+    if (hasWallpaper) {
+      const isDarkBackdrop = hasImage ? settings.backgroundDim >= 0.14 : Boolean(preset.isDarkBackdrop);
+      root.setAttribute('data-wallpaper-tone', isDarkBackdrop ? 'dark' : 'light');
     } else {
-      document.body.style.backgroundImage = '';
-      document.body.style.backgroundSize = '';
-      document.body.style.backgroundPosition = '';
+      root.removeAttribute('data-wallpaper-tone');
     }
   }, [settings]);
 }

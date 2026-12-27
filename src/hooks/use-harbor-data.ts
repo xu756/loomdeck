@@ -1,11 +1,20 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  createBookmarkItem,
+  getBookmarkTree,
+  moveBookmarkItem,
+  removeBookmarkItem,
+  subscribeBookmarkEvents,
+  updateBookmarkItem,
+} from '@/lib/bookmarks';
+import {
   closeTabs,
   getAcceleratorSettings,
   getManualGroups,
   getQuickLinks,
   getSavedSessions,
+  getSearchSettings,
   getThemeSettings,
   getTodos,
   queryOpenTabs,
@@ -13,6 +22,7 @@ import {
   saveManualGroups,
   saveQuickLinks,
   saveSavedSessions,
+  saveSearchSettings,
   saveThemeSettings,
   saveTodos,
   sleepTabs,
@@ -25,23 +35,23 @@ import type {
   ManualGroup,
   QuickLink,
   SavedSession,
+  SearchSettings,
   ThemeSettings,
   TodoItem,
 } from '@/types';
 
 export const QUERY_KEYS = {
   openTabs: ['open-tabs'] as const,
+  bookmarks: ['bookmarks-tree'] as const,
   accelerator: ['accelerator-settings'] as const,
   theme: ['theme-settings'] as const,
+  search: ['search-settings'] as const,
   quickLinks: ['quick-links'] as const,
   savedSessions: ['saved-sessions'] as const,
   manualGroups: ['manual-groups'] as const,
   todos: ['todos'] as const,
 };
 
-/**
- * Syncs TanStack Query caches with chrome.storage.onChanged and chrome.tabs events.
- */
 export function useChromeLiveSync() {
   const queryClient = useQueryClient();
 
@@ -52,6 +62,9 @@ export function useChromeLiveSync() {
       }
       if (changedKeys.includes(STORAGE_KEYS.theme)) {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.theme });
+      }
+      if (changedKeys.includes(STORAGE_KEYS.search)) {
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.search });
       }
       if (changedKeys.includes(STORAGE_KEYS.quickLinks)) {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.quickLinks });
@@ -71,9 +84,14 @@ export function useChromeLiveSync() {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.openTabs });
     });
 
+    const unsubBookmarks = subscribeBookmarkEvents(() => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.bookmarks });
+    });
+
     return () => {
       unsubStorage();
       unsubTabs();
+      unsubBookmarks();
     };
   }, [queryClient]);
 }
@@ -102,6 +120,62 @@ export function useSleepTabsMutation() {
     mutationFn: (tabIds: number[]) => sleepTabs(tabIds),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.openTabs });
+    },
+  });
+}
+
+export function useBookmarksTreeQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.bookmarks,
+    queryFn: getBookmarkTree,
+    staleTime: 5_000,
+  });
+}
+
+export function useCreateBookmarkMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: createBookmarkItem,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.bookmarks });
+    },
+  });
+}
+
+export function useUpdateBookmarkMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, changes }: { id: string; changes: { title?: string; url?: string } }) =>
+      updateBookmarkItem(id, changes),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.bookmarks });
+    },
+  });
+}
+
+export function useRemoveBookmarkMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, isFolder }: { id: string; isFolder: boolean }) =>
+      removeBookmarkItem(id, isFolder),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.bookmarks });
+    },
+  });
+}
+
+export function useMoveBookmarkMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      destination,
+    }: {
+      id: string;
+      destination: { parentId: string; index?: number };
+    }) => moveBookmarkItem(id, destination),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.bookmarks });
     },
   });
 }
@@ -146,6 +220,28 @@ export function useUpdateThemeMutation() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.theme });
+    },
+  });
+}
+
+export function useSearchSettingsQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.search,
+    queryFn: getSearchSettings,
+    staleTime: Infinity,
+  });
+}
+
+export function useUpdateSearchMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (next: SearchSettings) => saveSearchSettings(next),
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.search });
+      queryClient.setQueryData(QUERY_KEYS.search, next);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.search });
     },
   });
 }

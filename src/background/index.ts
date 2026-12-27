@@ -163,7 +163,10 @@ async function notifyDashboardTabs(source: string) {
     const tabs = await chrome.tabs.query({});
     for (const tab of tabs) {
       if (typeof tab.id !== 'number') continue;
-      if (tab.url?.startsWith(dashboardUrl) || (tab.url === 'chrome://newtab/' && tab.title === 'Tab Harbor')) {
+      if (
+        tab.url?.startsWith(dashboardUrl) ||
+        (tab.url === 'chrome://newtab/' && (tab.title === 'LoomDeck' || tab.title === 'Tab Harbor'))
+      ) {
         chrome.tabs.sendMessage(tab.id, { action: 'tabs-changed', source }).catch(() => {});
       }
     }

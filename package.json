@@ -1,9 +1,9 @@
 {
-  "name": "tab-harbor",
+  "name": "loomdeck",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
-  "description": "A calm Chrome new tab workspace with built-in GH-Proxy GitHub & Docker acceleration.",
+  "description": "LoomDeck — A serene start page for multi-engine search, quick links, browser bookmarks, tab sessions, and GH-Proxy GitHub & Docker acceleration.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && node scripts/build-extension.mjs",

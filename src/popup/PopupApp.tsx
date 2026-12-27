@@ -1,4 +1,5 @@
-import { Anchor, ExternalLink, KeyRound, Layers, Link2, Settings2, X, Zap } from 'lucide-react';
+import { Bookmark, ExternalLink, KeyRound, Layers, Link2, Settings2, X, Zap } from 'lucide-react';
+import { LoomDeckLogo } from '@/components/brand/LoomDeckLogo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -55,10 +56,8 @@ export function PopupApp() {
     <div className="w-[400px] bg-background text-foreground p-3.5 space-y-3">
       <header className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/12 text-primary">
-            <Anchor className="h-3.5 w-3.5" />
-          </span>
-          <span className="font-editorial text-lg">Tab Harbor</span>
+          <LoomDeckLogo className="h-6 w-6" />
+          <span className="font-editorial text-lg">LoomDeck</span>
           <Badge variant={accel.enabled ? 'success' : 'outline'} className="text-[10px]">
             {accel.enabled ? (lang === 'zh-CN' ? '加速开' : 'On') : (lang === 'zh-CN' ? '已暂停' : 'Off')}
           </Badge>
@@ -71,7 +70,7 @@ export function PopupApp() {
           onClick={() => openDashboard('#/')}
         >
           <ExternalLink className="h-3.5 w-3.5" />
-          <span>{lang === 'zh-CN' ? '打开首页' : 'Open'}</span>
+          <span>{lang === 'zh-CN' ? '打开起始页' : 'Open'}</span>
         </Button>
       </header>
 
@@ -93,7 +92,6 @@ export function PopupApp() {
           </TabsTrigger>
         </TabsList>
 
-        {/* GH-Proxy Quick Control */}
         <TabsContent value="boost" className="space-y-3">
           <div className="rounded-xl border border-border bg-card p-3 space-y-3">
             <div className="flex items-center justify-between">
@@ -171,29 +169,37 @@ export function PopupApp() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-1.5">
             <Button
               variant="outline"
               size="sm"
-              className="w-full text-xs"
-              onClick={() => openDashboard('#/accelerator')}
+              className="w-full px-2 text-[11px]"
+              onClick={() => openDashboard('#/bookmarks')}
             >
-              <Zap className="h-3.5 w-3.5" />
-              <span>{lang === 'zh-CN' ? 'Git / Docker 加速' : 'Accelerator'}</span>
+              <Bookmark className="h-3.5 w-3.5" />
+              <span>{lang === 'zh-CN' ? '书签' : 'Bookmarks'}</span>
             </Button>
             <Button
               variant="outline"
               size="sm"
-              className="w-full text-xs"
+              className="w-full px-2 text-[11px]"
+              onClick={() => openDashboard('#/accelerator')}
+            >
+              <Zap className="h-3.5 w-3.5" />
+              <span>{lang === 'zh-CN' ? '加速工坊' : 'Boost'}</span>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full px-2 text-[11px]"
               onClick={() => openDashboard('#/settings')}
             >
               <Settings2 className="h-3.5 w-3.5" />
-              <span>{lang === 'zh-CN' ? 'Token 与设置' : 'Settings & PAT'}</span>
+              <span>{lang === 'zh-CN' ? '设置' : 'Settings'}</span>
             </Button>
           </div>
         </TabsContent>
 
-        {/* Quick Links */}
         <TabsContent value="links">
           <div className="grid grid-cols-3 gap-2">
             {quickLinks.map((link) => (
@@ -214,7 +220,6 @@ export function PopupApp() {
           </div>
         </TabsContent>
 
-        {/* Open Tabs */}
         <TabsContent value="tabs">
           <ScrollArea className="h-72 rounded-xl border border-border bg-card">
             <div className="divide-y divide-border/50">

@@ -16,7 +16,7 @@ import { isInternalExtensionUrl } from '@/lib/tab-grouping';
 import { createId, extractHostname, formatRelativeTime } from '@/lib/utils';
 import type { SavedSession } from '@/types';
 
-export function SessionsPage() {
+export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
   const { data: theme = DEFAULT_THEME_SETTINGS } = useThemeSettingsQuery();
   const { data: sessions = [] } = useSavedSessionsQuery();
   const { data: tabsData } = useOpenTabsQuery();
@@ -84,7 +84,7 @@ export function SessionsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-4 py-7 sm:px-6">
+    <div className={embedded ? 'space-y-6' : 'mx-auto max-w-4xl space-y-6 px-4 py-7 sm:px-6'}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="font-editorial text-4xl font-normal tracking-tight">

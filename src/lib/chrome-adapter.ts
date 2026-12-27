@@ -5,14 +5,17 @@ import type {
   OpenTabItem,
   QuickLink,
   SavedSession,
+  SearchSettings,
   ThemeSettings,
   TodoItem,
 } from '@/types';
 import { DEFAULT_ACCELERATOR_SETTINGS } from './gh-proxy';
+import { buildSearchTargetUrl, DEFAULT_SEARCH_SETTINGS } from './search-engines';
 
 export const STORAGE_KEYS = {
   accelerator: 'th_accelerator_settings',
   theme: 'th_theme_settings',
+  search: 'ld_search_settings',
   quickLinks: 'th_quick_links',
   savedSessions: 'th_saved_sessions',
   manualGroups: 'th_manual_groups',
@@ -21,11 +24,14 @@ export const STORAGE_KEYS = {
 
 export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   theme: 'warm-paper',
-  surfaceOpacity: 0.94,
+  surfaceOpacity: 0.92,
   fontScale: 1,
   iconSize: 48,
   language: 'zh-CN',
+  backgroundPreset: 'none',
   backgroundImage: '',
+  backgroundBlur: 0,
+  backgroundDim: 0.18,
   closeDuplicateNewTabs: false,
 };
 
@@ -36,6 +42,8 @@ export const DEFAULT_QUICK_LINKS: QuickLink[] = [
   { id: 'ql_shadcn', title: 'shadcn/ui', url: 'https://ui.shadcn.com', iconType: 'site' },
   { id: 'ql_tanstack', title: 'TanStack', url: 'https://tanstack.com', iconType: 'site' },
   { id: 'ql_docker', title: 'Docker Hub', url: 'https://hub.docker.com', iconType: 'site' },
+  { id: 'ql_vite', title: 'Vite', url: 'https://vite.dev', iconType: 'site' },
+  { id: 'ql_linuxdo', title: 'Linux.do', url: 'https://linux.do', iconType: 'site' },
 ];
 
 const DEMO_TABS: OpenTabItem[] = [
@@ -115,7 +123,7 @@ const DEMO_CHROME_GROUPS: BrowserTabGroup[] = [
   { id: 1, title: 'GitHub 工作流', color: 'green', collapsed: false },
 ];
 
-const DEMO_STORAGE_PREFIX = 'tab_harbor_v2:';
+const DEMO_STORAGE_PREFIX = 'loomdeck_v2:';
 
 export function hasChromeExtensionApi(): boolean {
   return typeof chrome !== 'undefined' && typeof chrome.storage?.local?.get === 'function';
@@ -204,6 +212,16 @@ export async function getThemeSettings(): Promise<ThemeSettings> {
 
 export async function saveThemeSettings(settings: ThemeSettings): Promise<ThemeSettings> {
   await storageSet(STORAGE_KEYS.theme, settings);
+  return settings;
+}
+
+export async function getSearchSettings(): Promise<SearchSettings> {
+  const stored = await storageGet<Partial<SearchSettings>>(STORAGE_KEYS.search, {});
+  return { ...DEFAULT_SEARCH_SETTINGS, ...stored };
+}
+
+export async function saveSearchSettings(settings: SearchSettings): Promise<SearchSettings> {
+  await storageSet(STORAGE_KEYS.search, settings);
   return settings;
 }
 
@@ -336,18 +354,17 @@ export async function openUrlsInTabs(urls: string[]): Promise<void> {
   }
 }
 
-export async function performWebSearch(query: string): Promise<void> {
-  const trimmed = query.trim();
-  if (!trimmed) return;
-  if (/^https?:\/\//i.test(trimmed)) {
-    await openUrlsInTabs([trimmed]);
+export async function executeEngineSearch(
+  query: string,
+  settings: SearchSettings,
+): Promise<void> {
+  const targetUrl = buildSearchTargetUrl(query, settings);
+  if (!targetUrl) return;
+  if (settings.openInNewTab) {
+    await openUrlsInTabs([targetUrl]);
     return;
   }
-  if (typeof chrome !== 'undefined' && typeof chrome.search?.query === 'function') {
-    await chrome.search.query({ text: trimmed, disposition: 'CURRENT_TAB' });
-    return;
-  }
-  window.open(`https://www.google.com/search?q=${encodeURIComponent(trimmed)}`, '_blank', 'noopener,noreferrer');
+  window.location.href = targetUrl;
 }
 
 export function subscribeTabRuntimeEvents(onChange: () => void): () => void {
@@ -362,7 +379,12 @@ export function subscribeTabRuntimeEvents(onChange: () => void): () => void {
     cleanups.push(() => chrome.runtime.onMessage.removeListener(onMsg));
   }
 
-  for (const ev of [chrome.tabs?.onCreated, chrome.tabs?.onRemoved, chrome.tabs?.onUpdated, chrome.tabs?.onActivated]) {
+  for (const ev of [
+    chrome.tabs?.onCreated,
+    chrome.tabs?.onRemoved,
+    chrome.tabs?.onUpdated,
+    chrome.tabs?.onActivated,
+  ]) {
     if (ev?.addListener) {
       ev.addListener(onChange);
       cleanups.push(() => ev.removeListener(onChange));

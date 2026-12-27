@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "Tab Harbor",
-  "short_name": "Tab Harbor",
-  "version": "2.0.0",
-  "description": "A calm new tab workspace for organizing tabs, quick links, saved sessions, todos, and accelerating GitHub & Docker resources via GH-Proxy.",
+  "name": "LoomDeck",
+  "short_name": "LoomDeck",
+  "version": "2.1.0",
+  "description": "A serene start page for multi-engine search, quick links, browser bookmarks, open tab sessions, and GH-Proxy GitHub & Docker acceleration.",
   "homepage_url": "https://github.com/xu756/tab-harbor",
   "permissions": [
     "tabs",
     "tabGroups",
+    "bookmarks",
     "storage",
     "search",
     "favicon",
@@ -45,7 +46,7 @@
     }
   ],
   "action": {
-    "default_title": "Tab Harbor",
+    "default_title": "LoomDeck",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
