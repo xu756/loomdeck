@@ -1,0 +1,531 @@
+import { useMemo, useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import {
+  Check,
+  Container,
+  Copy,
+  ExternalLink,
+  GitBranch,
+  KeyRound,
+  ShieldAlert,
+  Terminal,
+  Zap,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  useAcceleratorSettingsQuery,
+  useThemeSettingsQuery,
+  useUpdateAcceleratorMutation,
+} from '@/hooks/use-harbor-data';
+import { DEFAULT_THEME_SETTINGS, openUrlsInTabs } from '@/lib/chrome-adapter';
+import {
+  buildDockerCommand,
+  buildGitGlobalConfigCommands,
+  buildGitHubCommand,
+  DEFAULT_ACCELERATOR_SETTINGS,
+  DOCKER_QUICK_EXAMPLES,
+  getAllProxyNodes,
+  GITHUB_QUICK_EXAMPLES,
+  parseGitHubResource,
+} from '@/lib/gh-proxy';
+import { t } from '@/lib/i18n';
+import { copyToClipboard } from '@/lib/utils';
+import type { DockerOutputMode, GitHubOutputMode, PrivateTokenMode } from '@/types';
+
+const CATEGORY_LABELS: Record<string, { zh: string; en: string }> = {
+  repo_releases: { zh: '仓库主页 / Releases 解析', en: 'Repo / Releases' },
+  release_asset: { zh: 'Release 资产包', en: 'Release Asset' },
+  source_archive: { zh: '分支 / Tag 源码归档', en: 'Source Archive' },
+  raw_file: { zh: 'Raw 原始文件', en: 'Raw File' },
+  blob_file: { zh: '网页 Blob（自动转 Raw）', en: 'Blob (Auto Raw)' },
+  actions_artifact: { zh: 'Actions 构建产物', en: 'Actions Artifact' },
+  git_repo: { zh: 'Git 仓库协议', en: 'Git Repository' },
+  patch_or_feed: { zh: '补丁 / Atom 订阅源', en: 'Patch / Atom Feed' },
+  gist: { zh: 'Gist 代码片段', en: 'Gist' },
+  short_link: { zh: 'gh.io 官方短链', en: 'gh.io Short Link' },
+  api: { zh: 'GitHub REST API', en: 'GitHub REST API' },
+  static_asset: { zh: '静态资产', en: 'Static Asset' },
+  unknown: { zh: 'GitHub 链接', en: 'GitHub URL' },
+};
+
+export function AcceleratorPage() {
+  const { data: theme = DEFAULT_THEME_SETTINGS } = useThemeSettingsQuery();
+  const { data: config = DEFAULT_ACCELERATOR_SETTINGS } = useAcceleratorSettingsQuery();
+  const updateConfig = useUpdateAcceleratorMutation();
+
+  const [ghInput, setGhInput] = useState(GITHUB_QUICK_EXAMPLES[0].url);
+  const [ghMode, setGhMode] = useState<GitHubOutputMode>('raw');
+  const [useToken, setUseToken] = useState(false);
+  const [tokenModeOverride, setTokenModeOverride] = useState<PrivateTokenMode>(config.tokenMode);
+
+  const [dockerInput, setDockerInput] = useState('nginx:latest');
+  const [dockerMode, setDockerMode] = useState<DockerOutputMode>('docker_pull');
+
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const lang = theme.language;
+  const nodes = useMemo(() => getAllProxyNodes(config.customDomains), [config.customDomains]);
+
+  const parsedGh = useMemo(
+    () => parseGitHubResource(ghInput, config.customDomains),
+    [ghInput, config.customDomains],
+  );
+
+  const gitGlobalCmds = useMemo(
+    () => buildGitGlobalConfigCommands(config.activeDomain),
+    [config.activeDomain],
+  );
+
+  const handleCopy = async (text: string, id: string) => {
+    if (!text) return;
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopiedId(id);
+      toast.success(t(lang, 'copied'));
+      setTimeout(() => setCopiedId(null), 1500);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-7 sm:px-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-editorial text-4xl font-normal tracking-tight text-foreground">
+            {t(lang, 'acceleratorTitle')}
+          </h1>
+          <p className="text-sm text-muted-foreground">{t(lang, 'acceleratorSubtitle')}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant={config.enabled ? 'success' : 'outline'}>
+            {config.enabled ? t(lang, 'proxyActive') : t(lang, 'proxyPaused')}
+          </Badge>
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/settings">
+              {lang === 'zh-CN' ? '配置节点与 Token' : 'Configure nodes & PAT'}
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      <Tabs defaultValue="github" className="space-y-5">
+        <TabsList className="grid w-full max-w-md grid-cols-2">
+          <TabsTrigger value="github">
+            <GitBranch className="h-3.5 w-3.5" />
+            <span>{t(lang, 'githubTab')}</span>
+          </TabsTrigger>
+          <TabsTrigger value="docker">
+            <Container className="h-3.5 w-3.5" />
+            <span>{t(lang, 'dockerTab')}</span>
+          </TabsTrigger>
+        </TabsList>
+
+        {/* ─── GitHub Resource Accelerator ─────────────────────────────── */}
+        <TabsContent value="github" className="space-y-5">
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <Zap className="h-4 w-4 text-primary" />
+                    <span>{lang === 'zh-CN' ? 'GitHub 全类型链接转换' : 'GitHub URL Converter'}</span>
+                  </CardTitle>
+                  <CardDescription className="mt-1">
+                    {lang === 'zh-CN'
+                      ? '支持 Release 资产、源码归档、Raw/Blob、Actions 产物、Git Clone、Patch/Diff、Atom、Gist、gh.io 与 REST API。'
+                      : 'Supports Releases, Source Archives, Raw/Blob, Actions Artifacts, Git Clone, Patch/Diff, Gist, gh.io & REST API.'}
+                  </CardDescription>
+                </div>
+                {parsedGh.valid && (
+                  <Badge variant="default">
+                    {lang === 'zh-CN'
+                      ? CATEGORY_LABELS[parsedGh.category]?.zh
+                      : CATEGORY_LABELS[parsedGh.category]?.en}
+                  </Badge>
+                )}
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Input
+                  value={ghInput}
+                  onChange={(e) => setGhInput(e.target.value)}
+                  placeholder={t(lang, 'githubInputPlaceholder')}
+                  className="h-10 font-mono text-xs"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  <span className="text-[11px] text-muted-foreground self-center mr-1">
+                    {lang === 'zh-CN' ? '快捷示例：' : 'Examples:'}
+                  </span>
+                  {GITHUB_QUICK_EXAMPLES.map((ex) => (
+                    <button
+                      key={ex.url}
+                      type="button"
+                      onClick={() => {
+                        setGhInput(ex.url);
+                        setGhMode(ex.suggestedMode);
+                      }}
+                      className="rounded-full border border-border bg-background/70 px-2.5 py-0.5 text-[11px] text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors cursor-pointer"
+                    >
+                      {lang === 'zh-CN' ? ex.label : ex.labelEn}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/75 bg-muted/35 p-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      ['raw', lang === 'zh-CN' ? '原始链接' : 'Direct URL'],
+                      ['git_clone', 'Git Clone'],
+                      ['wget', 'Wget'],
+                      ['curl', 'cURL'],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <Button
+                      key={mode}
+                      type="button"
+                      size="sm"
+                      variant={ghMode === mode ? 'default' : 'outline'}
+                      className="h-7 text-xs"
+                      onClick={() => setGhMode(mode)}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
+                    <Label htmlFor="accel-use-token" className="cursor-pointer">
+                      {t(lang, 'usePrivateToken')}
+                    </Label>
+                    <Switch
+                      id="accel-use-token"
+                      checked={useToken && Boolean(config.githubToken)}
+                      disabled={!config.githubToken}
+                      onCheckedChange={setUseToken}
+                    />
+                  </div>
+
+                  {useToken && config.githubToken && (
+                    <Select
+                      value={tokenModeOverride}
+                      onValueChange={(v) => setTokenModeOverride(v as PrivateTokenMode)}
+                    >
+                      <SelectTrigger className="h-7 w-44 text-[11px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="path_prefix">
+                          {lang === 'zh-CN' ? '路径前缀 /token/PAT/...' : 'Path /token/PAT/...'}
+                        </SelectItem>
+                        <SelectItem value="proxy_auth">
+                          {lang === 'zh-CN' ? '域名凭证 oauth2:PAT@proxy' : 'Proxy auth oauth2:PAT@'}
+                        </SelectItem>
+                        <SelectItem value="target_auth">
+                          {lang === 'zh-CN' ? '目标内嵌 oauth2:PAT@github' : 'Target auth @github'}
+                        </SelectItem>
+                        <SelectItem value="header">
+                          {lang === 'zh-CN' ? 'HTTP Header / extraheader' : 'HTTP Header'}
+                        </SelectItem>
+                        <SelectItem value="native">
+                          {lang === 'zh-CN' ? 'Git 原生交互凭证' : 'Git native prompt'}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+              </div>
+
+              {!config.githubToken && (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1.5">
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-primary" />
+                    <span>{t(lang, 'tokenNotConfigured')}</span>
+                  </span>
+                  <Link to="/settings" className="font-medium text-primary hover:underline">
+                    {lang === 'zh-CN' ? '去配置 →' : 'Configure →'}
+                  </Link>
+                </div>
+              )}
+
+              {/* All 4+ Proxy Nodes Output */}
+              {parsedGh.valid ? (
+                <div className="space-y-2.5">
+                  {nodes.map((node) => {
+                    const cmd = buildGitHubCommand({
+                      domain: node.host,
+                      resource: parsedGh,
+                      mode: ghMode,
+                      token: config.githubToken,
+                      useToken: useToken && Boolean(config.githubToken),
+                      tokenMode: tokenModeOverride,
+                    });
+                    const isDefault = config.activeDomain === node.host;
+                    const key = `gh-${node.host}`;
+                    return (
+                      <div
+                        key={node.host}
+                        className="rounded-lg border border-border/80 bg-background/70 p-3.5 space-y-2 transition-colors hover:border-primary/40"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-semibold text-foreground">
+                              {node.host}
+                            </span>
+                            <span className="text-xs text-muted-foreground">{node.label}</span>
+                            {node.badge && <Badge variant="default">{node.badge}</Badge>}
+                            {isDefault && (
+                              <Badge variant="success">
+                                {lang === 'zh-CN' ? '当前默认' : 'Active'}
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {!isDefault && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-[11px] text-muted-foreground"
+                                onClick={() => {
+                                  updateConfig.mutate({ ...config, activeDomain: node.host });
+                                  toast.success(
+                                    lang === 'zh-CN'
+                                      ? `已将默认加速域名切换为 ${node.host}`
+                                      : `Active mirror switched to ${node.host}`,
+                                  );
+                                }}
+                              >
+                                {lang === 'zh-CN' ? '设为默认' : 'Set default'}
+                              </Button>
+                            )}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2.5 text-xs"
+                              onClick={() => handleCopy(cmd, key)}
+                            >
+                              {copiedId === key ? (
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                              <span>{copiedId === key ? t(lang, 'copied') : t(lang, 'copy')}</span>
+                            </Button>
+                            {ghMode === 'raw' && (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                className="h-7 px-2.5 text-xs"
+                                onClick={() => openUrlsInTabs([cmd])}
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" />
+                                <span>{t(lang, 'open')}</span>
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                        <code className="block break-all rounded-md bg-muted/55 px-2.5 py-2 font-mono text-xs text-foreground/90">
+                          {cmd}
+                        </code>
+                        <p className="text-[11px] text-muted-foreground">{node.description}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                  {lang === 'zh-CN'
+                    ? '请输入合法的 GitHub 资源链接（如 github.com、raw.githubusercontent.com、gist.github.com、api.github.com 等）。'
+                    : 'Enter a valid GitHub resource URL (github.com, raw.githubusercontent.com, gist.github.com, api.github.com, etc.).'}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Git Global insteadOf Configuration Card */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2">
+                <Terminal className="h-4 w-4 text-primary" />
+                <span>{lang === 'zh-CN' ? 'Git 全局自动加速（insteadOf）' : 'Git Global insteadOf'}</span>
+              </CardTitle>
+              <CardDescription>
+                {lang === 'zh-CN'
+                  ? `使用当前默认节点 ${config.activeDomain}，配置后原生 git clone 自动走加速。`
+                  : `Uses your active mirror (${config.activeDomain}) so standard git clone commands accelerate automatically.`}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label>{lang === 'zh-CN' ? '开启全局加速' : 'Enable global mirror'}</Label>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => handleCopy(gitGlobalCmds.enable, 'git-enable')}
+                  >
+                    {copiedId === 'git-enable' ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    <span>{t(lang, 'copy')}</span>
+                  </Button>
+                </div>
+                <code className="block overflow-x-auto rounded-md bg-muted/65 px-3 py-2 font-mono text-xs">
+                  {gitGlobalCmds.enable}
+                </code>
+              </div>
+              <Separator />
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label>{lang === 'zh-CN' ? '取消全局加速' : 'Disable global mirror'}</Label>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => handleCopy(gitGlobalCmds.disable, 'git-disable')}
+                  >
+                    {copiedId === 'git-disable' ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    <span>{t(lang, 'copy')}</span>
+                  </Button>
+                </div>
+                <code className="block overflow-x-auto rounded-md bg-muted/65 px-3 py-2 font-mono text-xs">
+                  {gitGlobalCmds.disable}
+                </code>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ─── Docker Registry Accelerator ─────────────────────────────── */}
+        <TabsContent value="docker" className="space-y-5">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2">
+                <Container className="h-4 w-4 text-primary" />
+                <span>{lang === 'zh-CN' ? 'Docker / 容器镜像前缀加速' : 'Docker & Container Mirror'}</span>
+              </CardTitle>
+              <CardDescription>
+                {lang === 'zh-CN'
+                  ? '支持 Docker Hub、GHCR、GCR、registry.k8s.io、Quay、MCR、NVCR、ECR Public 等主流注册表，基于前缀代理免改 daemon.json。'
+                  : 'Prefix proxy for Docker Hub, GHCR, GCR, registry.k8s.io, Quay, MCR, NVCR & ECR Public.'}
+              </CardDescription>
+            </CardHeader>
+
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Input
+                  value={dockerInput}
+                  onChange={(e) => setDockerInput(e.target.value)}
+                  placeholder={t(lang, 'dockerInputPlaceholder')}
+                  className="h-10 font-mono text-xs"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  <span className="text-[11px] text-muted-foreground self-center mr-1">
+                    {lang === 'zh-CN' ? '常用镜像：' : 'Examples:'}
+                  </span>
+                  {DOCKER_QUICK_EXAMPLES.map((img) => (
+                    <button
+                      key={img}
+                      type="button"
+                      onClick={() => setDockerInput(img)}
+                      className="rounded-full border border-border bg-background/70 px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors cursor-pointer"
+                    >
+                      {img}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 rounded-lg border border-border/75 bg-muted/35 p-3">
+                {(
+                  [
+                    ['docker_pull', 'docker pull'],
+                    ['podman_pull', 'podman pull'],
+                    ['image', lang === 'zh-CN' ? '原始镜像地址' : 'Image Ref'],
+                    ['dockerfile', 'Dockerfile (FROM)'],
+                    ['compose', 'Docker Compose'],
+                    ['k8s', 'Kubernetes YAML'],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <Button
+                    key={mode}
+                    type="button"
+                    size="sm"
+                    variant={dockerMode === mode ? 'default' : 'outline'}
+                    className="h-7 text-xs"
+                    onClick={() => setDockerMode(mode)}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+
+              <div className="space-y-2.5">
+                {nodes.map((node) => {
+                  const cmd = buildDockerCommand(
+                    node.host,
+                    dockerInput,
+                    dockerMode,
+                    config.customDomains,
+                  );
+                  if (!cmd) return null;
+                  const key = `docker-${node.host}`;
+                  return (
+                    <div
+                      key={node.host}
+                      className="rounded-lg border border-border/80 bg-background/70 p-3.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-semibold">{node.host}</span>
+                          <span className="text-xs text-muted-foreground">{node.label}</span>
+                          {node.badge && <Badge variant="default">{node.badge}</Badge>}
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2.5 text-xs"
+                          onClick={() => handleCopy(cmd, key)}
+                        >
+                          {copiedId === key ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                          <span>{copiedId === key ? t(lang, 'copied') : t(lang, 'copy')}</span>
+                        </Button>
+                      </div>
+                      <code className="block break-all rounded-md bg-muted/55 px-2.5 py-2 font-mono text-xs text-foreground/90">
+                        {cmd}
+                      </code>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

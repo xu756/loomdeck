@@ -1,0 +1,85 @@
+import {
+  createHashHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+} from '@tanstack/react-router';
+import { Toaster } from 'sonner';
+import { TopNav } from '@/components/layout/TopNav';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { useApplyTheme } from '@/hooks/use-apply-theme';
+import { useChromeLiveSync, useThemeSettingsQuery } from '@/hooks/use-harbor-data';
+import { AcceleratorPage } from '@/pages/AcceleratorPage';
+import { SessionsPage } from '@/pages/SessionsPage';
+import { SettingsPage } from '@/pages/SettingsPage';
+import { WorkspacePage } from '@/pages/WorkspacePage';
+
+function RootLayout() {
+  useChromeLiveSync();
+  const { data: theme } = useThemeSettingsQuery();
+  useApplyTheme(theme);
+
+  return (
+    <TooltipProvider delayDuration={200}>
+      <div className="min-h-screen flex flex-col">
+        <TopNav />
+        <main className="flex-1 pb-12">
+          <Outlet />
+        </main>
+        <footer className="border-t border-border/50 py-4 text-center text-xs text-muted-foreground">
+          <span>Tab Harbor · Local-first Workspace &amp; GH-Proxy Accelerator</span>
+        </footer>
+        <Toaster position="bottom-right" richColors />
+      </div>
+    </TooltipProvider>
+  );
+}
+
+const rootRoute = createRootRoute({
+  component: RootLayout,
+});
+
+const workspaceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  component: WorkspacePage,
+});
+
+const acceleratorRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/accelerator',
+  component: AcceleratorPage,
+});
+
+const sessionsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/sessions',
+  component: SessionsPage,
+});
+
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings',
+  component: SettingsPage,
+});
+
+const routeTree = rootRoute.addChildren([
+  workspaceRoute,
+  acceleratorRoute,
+  sessionsRoute,
+  settingsRoute,
+]);
+
+const hashHistory = createHashHistory();
+
+export const router = createRouter({
+  routeTree,
+  history: hashHistory,
+});
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: typeof router;
+  }
+}

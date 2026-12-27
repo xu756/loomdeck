@@ -1,0 +1,239 @@
+import { useEffect } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  closeTabs,
+  getAcceleratorSettings,
+  getManualGroups,
+  getQuickLinks,
+  getSavedSessions,
+  getThemeSettings,
+  getTodos,
+  queryOpenTabs,
+  saveAcceleratorSettings,
+  saveManualGroups,
+  saveQuickLinks,
+  saveSavedSessions,
+  saveThemeSettings,
+  saveTodos,
+  sleepTabs,
+  STORAGE_KEYS,
+  subscribeStorageChanges,
+  subscribeTabRuntimeEvents,
+} from '@/lib/chrome-adapter';
+import type {
+  AcceleratorSettings,
+  ManualGroup,
+  QuickLink,
+  SavedSession,
+  ThemeSettings,
+  TodoItem,
+} from '@/types';
+
+export const QUERY_KEYS = {
+  openTabs: ['open-tabs'] as const,
+  accelerator: ['accelerator-settings'] as const,
+  theme: ['theme-settings'] as const,
+  quickLinks: ['quick-links'] as const,
+  savedSessions: ['saved-sessions'] as const,
+  manualGroups: ['manual-groups'] as const,
+  todos: ['todos'] as const,
+};
+
+/**
+ * Syncs TanStack Query caches with chrome.storage.onChanged and chrome.tabs events.
+ */
+export function useChromeLiveSync() {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const unsubStorage = subscribeStorageChanges((changedKeys) => {
+      if (changedKeys.includes(STORAGE_KEYS.accelerator)) {
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.accelerator });
+      }
+      if (changedKeys.includes(STORAGE_KEYS.theme)) {
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.theme });
+      }
+      if (changedKeys.includes(STORAGE_KEYS.quickLinks)) {
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.quickLinks });
+      }
+      if (changedKeys.includes(STORAGE_KEYS.savedSessions)) {
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.savedSessions });
+      }
+      if (changedKeys.includes(STORAGE_KEYS.manualGroups)) {
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.manualGroups });
+      }
+      if (changedKeys.includes(STORAGE_KEYS.todos)) {
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.todos });
+      }
+    });
+
+    const unsubTabs = subscribeTabRuntimeEvents(() => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.openTabs });
+    });
+
+    return () => {
+      unsubStorage();
+      unsubTabs();
+    };
+  }, [queryClient]);
+}
+
+export function useOpenTabsQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.openTabs,
+    queryFn: queryOpenTabs,
+    staleTime: 2_000,
+  });
+}
+
+export function useCloseTabsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (tabIds: number[]) => closeTabs(tabIds),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.openTabs });
+    },
+  });
+}
+
+export function useSleepTabsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (tabIds: number[]) => sleepTabs(tabIds),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.openTabs });
+    },
+  });
+}
+
+export function useAcceleratorSettingsQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.accelerator,
+    queryFn: getAcceleratorSettings,
+    staleTime: Infinity,
+  });
+}
+
+export function useUpdateAcceleratorMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (next: AcceleratorSettings) => saveAcceleratorSettings(next),
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.accelerator });
+      queryClient.setQueryData(QUERY_KEYS.accelerator, next);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.accelerator });
+    },
+  });
+}
+
+export function useThemeSettingsQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.theme,
+    queryFn: getThemeSettings,
+    staleTime: Infinity,
+  });
+}
+
+export function useUpdateThemeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (next: ThemeSettings) => saveThemeSettings(next),
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.theme });
+      queryClient.setQueryData(QUERY_KEYS.theme, next);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.theme });
+    },
+  });
+}
+
+export function useQuickLinksQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.quickLinks,
+    queryFn: getQuickLinks,
+    staleTime: Infinity,
+  });
+}
+
+export function useSaveQuickLinksMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (next: QuickLink[]) => saveQuickLinks(next),
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.quickLinks });
+      queryClient.setQueryData(QUERY_KEYS.quickLinks, next);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.quickLinks });
+    },
+  });
+}
+
+export function useSavedSessionsQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.savedSessions,
+    queryFn: getSavedSessions,
+    staleTime: Infinity,
+  });
+}
+
+export function useSaveSessionsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (next: SavedSession[]) => saveSavedSessions(next),
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.savedSessions });
+      queryClient.setQueryData(QUERY_KEYS.savedSessions, next);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.savedSessions });
+    },
+  });
+}
+
+export function useManualGroupsQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.manualGroups,
+    queryFn: getManualGroups,
+    staleTime: Infinity,
+  });
+}
+
+export function useSaveManualGroupsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (next: ManualGroup[]) => saveManualGroups(next),
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.manualGroups });
+      queryClient.setQueryData(QUERY_KEYS.manualGroups, next);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.manualGroups });
+    },
+  });
+}
+
+export function useTodosQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.todos,
+    queryFn: getTodos,
+    staleTime: Infinity,
+  });
+}
+
+export function useSaveTodosMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (next: TodoItem[]) => saveTodos(next),
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.todos });
+      queryClient.setQueryData(QUERY_KEYS.todos, next);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.todos });
+    },
+  });
+}

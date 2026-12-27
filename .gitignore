@@ -1,8 +1,7 @@
-extension/config.local.js
+node_modules/
+dist/
 .DS_Store
-extension.zip
-dist/*.zip
-.idea
-.vscode
-CLAUDE.local.md
-CLAUDE.md
+*.local
+.env
+.env.*
+coverage/

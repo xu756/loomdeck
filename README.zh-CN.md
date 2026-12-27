@@ -1,126 +1,55 @@
-# Tab Harbor
+# Tab Harbor v2
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**一个更安静的新标签页工作台，把标签页、快捷链接、暂存纸条、已保存会话和轻量待办收进同一个顺手的空间里。**
+**基于 Vite + TanStack + shadcn/ui + TypeScript 全新重构的浏览器新标签页工作台，集成 GH-Proxy GitHub 网页内容加速与首页 Git / Docker 镜像加速工坊。**
 
-Tab Harbor 会把 Chrome 的新标签页变成一个可以继续工作的地方。你会先看到自己现在到底开了什么、哪些内容适合稍后保存成会话、还有哪些事情还没处理完。
+## ✨ 核心功能
 
-<p align="center">
-  <img src="assets/readme/feature-tabs.png" alt="Tab Harbor 总览" width="760">
-</p>
+### 1. 安静的新标签页工作台
+- **标签页自动整理**：自动按 Chrome Tab Groups、域名与 `Homepages` 归类，支持实时筛选、休眠标签页（释放内存）、一键清理重复标签页。
+- **快捷方式网格**：支持站点图标或 Emoji、拖拽排序，支持直接从当前打开的标签页一键加入。
+- **已保存会话**：将当前窗口或单个分组一键存为会话，支持折叠、双击重命名与整组恢复。
+- **轻量待办抽屉**：侧边滑出纸条抽屉，支持备注、搜索、归档与清空归档。
+- **四套纸感主题**：Warm Paper（暖纸）、Soft Sage（浅苔）、Soft Clay（陶砂）、Ink Dark（夜墨），支持纸面不透明度、字号/图标缩放、自定义背景图与中英文切换。
 
+### 2. GitHub 网页内容加速（GH-Proxy）
+- **多加速域名预设**：内置 `v4.gh-proxy.org`、`v6.gh-proxy.org`、`gh-proxy.org`、`gh-proxy.com`，并支持添加自定义镜像域名。
+- **网页内一键加速注入**：在 `github.com` 与 `gist.github.com` 的 Release 资产、源码归档（Zip / Tar.gz）、Raw 文件、GitHub Actions 产物旁自动注入「⚡ 加速下载」与「复制」按钮。
+- **HTTP 下载自动拦截（可选开关）**：开启后，直接点击 GitHub 原生下载链接时后台自动改走当前加速域名，自动防循环。
+- **Git Clone 加速面板（独立开关）**：在仓库 `<> Code` 面板中注入 GH-Proxy 加速克隆命令、节点切换与加速 ZIP 下载。
+- **私有仓库 GitHub PAT 支持**：本地配置个人访问令牌（仅存 `chrome.storage.local`），支持自动识别 GitHub Private 仓库标签，并支持路径前缀 `/token/<PAT>/...`、域名凭证、目标内嵌凭证、HTTP Header / `extraheader` 及 Git 原生凭证等模式。
 
-## ✨ 核心亮点
+### 3. 首页内置 GH-Proxy 加速工坊
+- **GitHub 资源加速**：支持全 10 类 GitHub 资源链接识别与转换（原始链接 / Git Clone / Wget / cURL），同时输出 4 条加速线路，并附带 Git 全局 `insteadOf` 配置命令。
+- **Docker 镜像加速**：支持 Docker Hub、GHCR、GCR、registry.k8s.io、Quay、MCR 等注册表，一键生成 `docker pull`、`podman pull`、Dockerfile `FROM`、Compose 与 K8s YAML 加速指令。
 
-- **标签页按域名自动整理。** Tab Harbor 会按域名整理打开中的页面，把首页型标签单独收到 `Homepages` 分组里，让你先看清自己到底在处理什么。
-- **自动分组之外，你也还能按自己的工作流继续整理。** 当域名分组不够用时，你可以创建手动分组、保留常用的 quick links，并通过顶部图标很快跳回需要的区域。
-- **已保存的标签页现在更像会话。** 你可以选择要保存哪些内容、把标签页加进已有会话、之后再恢复回来，也可以把会话折叠起来，让概览更干净。
-- **待办一直在身边，但不会太吵。** 抽屉里可以新建、编辑、删除、搜索和归档待办，不用离开页面。
-- **它尽量让工作台更安静，但不让系统更重。** 你可以切换主题、调透明度、调整文字和快捷链接大小、换背景图、让不活跃标签进入睡眠，也可以一键清理重复标签页；同时所有数据都还是保存在 `chrome.storage.local`，不需要服务器也不需要账号。
+## 🛠️ 技术栈
 
-## 🖼️ 功能展示
+- **Vite 7 + React 19 + TypeScript**
+- **TanStack Query v5 + TanStack Router**
+- **shadcn/ui + Radix UI + Tailwind CSS v4 + Lucide Icons**
+- **Vitest** 单元测试
 
-<table>
-  <tr>
-    <td width="33.33%" valign="top">
-      <strong>标签页统一管理</strong><br><br>
-      <img src="assets/readme/feature-tabs.png" alt="标签页" width="100%">
-    </td>
-    <td width="33.33%" valign="top">
-      <strong>已保存会话</strong><br><br>
-      <img src="assets/readme/feature-saved-drawer.png" alt="已保存会话抽屉" width="100%">
-    </td>
-    <td width="33.33%" valign="top">
-      <strong>待办和跳转</strong><br><br>
-      <img src="assets/readme/feature-todos.png" alt="待办" width="100%">
-    </td>
-  </tr>
-</table>
+## 🚀 构建与安装
 
-### 标签页统一管理
+```bash
+pnpm install
+pnpm test
+pnpm build
+```
 
-Tab Harbor 会把标签页整理成更像工作区的结构：**按域名分组、支持手动分组、保留快捷入口，并且能从顶部图标快速跳回对应区域**；想把浏览器收拾利落一点时，**也可以一键清理重复标签页**。
+构建完成后，在 Chrome / Edge 中打开 `chrome://extensions`：
+1. 开启 **开发者模式（Developer mode）**
+2. 点击 **加载已解压的扩展程序（Load unpacked）**
+3. 选择构建产物目录 [`dist/`](dist/)
 
-### 已保存会话
+本地浏览器预览开发模式：
 
-那些“现在先不看，但之后一定要回来”的页面，可以**先保存成会话、加入已有会话、之后再恢复，或者折叠起来保留一个更安静的概览**。
+```bash
+pnpm dev
+```
 
-### 待办和跳转
+## 🔒 隐私说明
 
-除了整理标签页，你还可以在这里顺手记下待办、补一点简短说明、归档完成项，并从顶部图标快速回到当前任务相关的分组。
-
-### 切换主题
-
-想让它更像你自己的工作台时，可以**切换主题、调透明度、调整文字和快捷链接大小、换背景图**。
-
-<table>
-  <tr>
-    <td><img src="assets/readme/theme-warm-neutral.png" alt="warm neutral" width="100%"></td>
-    <td><img src="assets/readme/theme-soft-green.png" alt="soft green" width="100%"></td>
-  </tr>
-  <tr>
-    <td><img src="assets/readme/theme-soft-clay.png" alt="soft clay" width="100%"></td>
-    <td><img src="assets/readme/theme-custom-background.png" alt="custom background" width="100%"></td>
-  </tr>
-</table>
-
-### 手动睡眠控制
-
-当你想让某个标签页先“睡一会儿”，又不想真的丢掉它时，可以**直接把单个标签页或整个分组放进睡眠状态**。
-
-## 🌊 为什么它用起来不一样
-
-很多新标签页产品想做的是搜索框、壁纸页，或者更漂亮一点的快捷方式面板。Tab Harbor 更像一个很轻的浏览器控制台。它不会假装你没有开很多标签页，而是承认这种混乱就是现实，然后把它整理成更能工作的样子。
-
-这也是它为什么尽量保持轻。没有后端，没有同步账号，也不需要你再开一个单独应用。所有混乱本来就发生在浏览器里，那它就直接在那里帮你收拾。
-
-## ⚡ 快速使用
-
-### 从 Google 应用商店安装
-
-Chrome 应用商店页面审核通过后，会把链接补在这里。
-
-从商店安装后，在 Chrome 里打开一个新标签页即可。
-
-### 用 coding agent 安装
-
-1. 把这个仓库地址给你的 coding agent：
-
-   ```text
-   https://github.com/xu756/tab-harbor
-   ```
-2. 让它帮你安装扩展
-3. 在 Chrome 里打开一个新标签页
-
-### 手动安装
-
-1. 克隆仓库：
-
-   ```bash
-   git clone https://github.com/xu756/tab-harbor.git
-   ```
-2. 打开 `chrome://extensions`
-3. 开启 **Developer mode**
-4. 点击 **Load unpacked**
-5. 在 Chrome 里选择 [`extension/`](extension/) 文件夹，Edge 里可直接选仓库根目录
-6. 打开一个新标签页
-
-## 🔒 完全本地
-
-Tab Harbor 完全运行在扩展内部。打开中的标签页直接来自 Chrome，已保存会话、Todos、Quick links、主题偏好和布局状态都留在你自己的机器上，通过 `chrome.storage.local` 保存。
-
-如果你把这个仓库发到 GitHub 给别人用，他们拿到的是代码和资源文件，不会带上你的个人浏览数据。
-
-## 🛠️ 底层
-
-这是一个 Manifest V3 的 Chrome 扩展，前端结构很轻，使用时也不需要 build step。你可以直接 clone、直接加载、直接开始用，不需要 npm，不需要 dev server，也不需要先把别的东西跑起来。
-
-## 🙏 致谢
-
-- Tab Harbor 基于 Zara 的开源项目 [tab-out](https://github.com/zarazhangrui/tab-out) 继续发展，它也是本项目的上游仓库和最初出发点。
-- 感谢 [Linux.do 社区](https://linux.do) 提供的灵感、反馈和很有生命力的开源氛围，让这个项目能持续往前长。
-
-## 📄 License
-
-MIT License
+所有数据（快捷方式、已保存会话、待办、主题偏好、自定义加速域名及私有仓库 GitHub Token）均仅保存在本地 `chrome.storage.local`，不会上传到任何第三方服务器。
