@@ -82,7 +82,7 @@ export function CommandPalette() {
         variant="ghost"
         size="sm"
         onClick={() => setOpen(true)}
-        className="hidden sm:inline-flex h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+        className="hidden sm:inline-flex h-8 gap-1 rounded-full px-2.5 text-xs text-muted-foreground hover:text-foreground"
         title="Command Palette (Ctrl/Cmd + K)"
       >
         <Command className="h-3.5 w-3.5" />

@@ -45,6 +45,8 @@ import { cn } from '@/lib/utils';
 import { compressWallpaperFile, WALLPAPER_PRESETS } from '@/lib/wallpapers';
 import type { PrivateTokenMode, SearchEngineId, ThemeId } from '@/types';
 
+type SettingsSectionId = 'appearance' | 'search' | 'accelerator' | 'sync';
+
 export function SettingsPage() {
   const queryClient = useQueryClient();
   const { data: theme = DEFAULT_THEME_SETTINGS } = useThemeSettingsQuery();
@@ -55,6 +57,7 @@ export function SettingsPage() {
   const updateAccel = useUpdateAcceleratorMutation();
   const updateSearch = useUpdateSearchMutation();
 
+  const [section, setSection] = useState<SettingsSectionId>('appearance');
   const [showToken, setShowToken] = useState(false);
   const [customDomainInput, setCustomDomainInput] = useState('');
   const [bgUrlInput, setBgUrlInput] = useState(
@@ -154,672 +157,759 @@ export function SettingsPage() {
     }
   };
 
+  const navSections: Array<{
+    id: SettingsSectionId;
+    label: string;
+    desc: string;
+    icon: typeof ImagePlus;
+  }> = [
+    {
+      id: 'appearance',
+      label: lang === 'zh-CN' ? '壁纸与外观' : 'Wallpaper & Theme',
+      desc: lang === 'zh-CN' ? '背景图片、模糊遮罩与纸面配色' : 'Backdrops, blur & color palette',
+      icon: ImagePlus,
+    },
+    {
+      id: 'search',
+      label: lang === 'zh-CN' ? '搜索引擎' : 'Search Engines',
+      desc: lang === 'zh-CN' ? '默认引擎与自定义搜索模板' : 'Default engine & custom template',
+      icon: Search,
+    },
+    {
+      id: 'accelerator',
+      label: lang === 'zh-CN' ? 'GH-Proxy 加速' : 'GH-Proxy & PAT',
+      desc: lang === 'zh-CN' ? '加速节点、下载拦截与私有 Token' : 'Mirrors, downloads & private PAT',
+      icon: Zap,
+    },
+    {
+      id: 'sync',
+      label: lang === 'zh-CN' ? '备份与云同步' : 'Backup & Sync',
+      desc: lang === 'zh-CN' ? 'JSON 导入导出与账号同步预留' : 'Local JSON backup & future sync',
+      icon: Cloud,
+    },
+  ];
+
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-4 py-7 sm:px-6">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
       <div className="space-y-1">
         <h1 className="font-editorial text-4xl font-normal tracking-tight">
           {lang === 'zh-CN' ? '偏好与系统设置' : 'Preferences & Settings'}
         </h1>
         <p className="text-sm text-muted-foreground">
           {lang === 'zh-CN'
-            ? '管理背景壁纸、搜索引擎、GH-Proxy 代理与私有仓库 Token，以及本地备份与未来云同步入口。'
-            : 'Configure wallpapers, search engines, GH-Proxy mirrors & PAT, local JSON backups, and upcoming cloud sync.'}
+            ? '所有配置仅保留在本地浏览器，随改随生效。'
+            : 'All settings stay local to your browser and apply instantaneously.'}
         </p>
       </div>
 
-      {/* 1. Wallpaper & Appearance Studio */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <ImagePlus className="h-4 w-4 text-primary" />
-            <span>{lang === 'zh-CN' ? '背景壁纸与纸面主题' : 'Wallpaper & Appearance'}</span>
-          </CardTitle>
-          <CardDescription>
-            {lang === 'zh-CN'
-              ? '支持上传本地图片、填写壁纸链接或选用氛围预设；开启壁纸后卡片自动切换通透磨砂与可读遮罩。'
-              : 'Upload a local image, paste a URL, or select an atmospheric preset with automatic frosted-glass legibility.'}
-          </CardDescription>
-        </CardHeader>
-
-        <CardContent className="space-y-5">
-          {/* Curated Presets */}
-          <div className="space-y-2">
-            <Label>{lang === 'zh-CN' ? '精选氛围背景' : 'Atmospheric presets'}</Label>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              {WALLPAPER_PRESETS.map((preset) => {
-                const active = !theme.backgroundImage && theme.backgroundPreset === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => {
-                      patchTheme({ backgroundPreset: preset.id, backgroundImage: '' });
-                      setBgUrlInput('');
-                    }}
-                    className={cn(
-                      'flex flex-col gap-1.5 rounded-xl border p-2 text-left transition-all cursor-pointer',
-                      active
-                        ? 'border-primary ring-1 ring-primary/40 bg-primary/5'
-                        : 'border-border/80 bg-background/50 hover:border-border',
-                    )}
-                  >
-                    <div
-                      className="h-14 w-full rounded-lg border border-black/10"
-                      style={{ background: preset.previewStyle }}
-                    />
-                    <div className="flex items-center justify-between px-0.5">
-                      <span className="text-xs font-medium">
-                        {lang === 'zh-CN' ? preset.nameZh : preset.nameEn}
-                      </span>
-                      {active && <Badge variant="default">当前</Badge>}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Upload Local Wallpaper or Paste URL */}
-          <div className="space-y-2">
-            <Label>{lang === 'zh-CN' ? '自定义背景图片（本地上传 / 链接）' : 'Custom wallpaper (Upload / URL)'}</Label>
-            <div className="flex flex-wrap gap-2">
-              <input
-                ref={wallpaperInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleUploadWallpaper}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="gap-1.5"
-                onClick={() => wallpaperInputRef.current?.click()}
-              >
-                <Upload className="h-3.5 w-3.5" />
-                <span>{lang === 'zh-CN' ? '上传本地图片' : 'Upload image'}</span>
-              </Button>
-              <Input
-                value={bgUrlInput}
-                onChange={(e) => setBgUrlInput(e.target.value)}
-                placeholder="https://images.unsplash.com/..."
-                className="flex-1 min-w-[200px] text-xs"
-              />
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  if (!bgUrlInput.trim()) return;
-                  patchTheme({ backgroundImage: bgUrlInput.trim(), backgroundPreset: 'none' });
-                  toast.success(lang === 'zh-CN' ? '已应用图片背景' : 'Image wallpaper applied');
-                }}
-              >
-                {lang === 'zh-CN' ? '应用链接' : 'Apply URL'}
-              </Button>
-              {(theme.backgroundImage || theme.backgroundPreset !== 'none') && (
-                <Button
+      {/* macOS/Arc-style Two-Column Preferences Studio */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-[240px_1fr] md:items-start">
+        <Card className="p-2 md:sticky md:top-20">
+          <nav aria-label="Settings sections" className="space-y-1">
+            {navSections.map((item) => {
+              const Icon = item.icon;
+              const active = section === item.id;
+              return (
+                <button
+                  key={item.id}
                   type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    patchTheme({ backgroundImage: '', backgroundPreset: 'none' });
-                    setBgUrlInput('');
-                  }}
+                  onClick={() => setSection(item.id)}
+                  className={cn(
+                    'flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition-all cursor-pointer',
+                    active
+                      ? 'bg-primary text-primary-foreground shadow-2xs'
+                      : 'text-foreground/85 hover:bg-accent/70',
+                  )}
                 >
-                  {lang === 'zh-CN' ? '恢复纯净纸面' : 'Reset'}
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {/* Sliders */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <Label>{lang === 'zh-CN' ? '背景模糊度' : 'Backdrop blur'}</Label>
-                <span className="font-mono text-muted-foreground">{theme.backgroundBlur}px</span>
-              </div>
-              <Slider
-                min={0}
-                max={24}
-                step={1}
-                value={[theme.backgroundBlur]}
-                onValueChange={([v]) => patchTheme({ backgroundBlur: v })}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <Label>{lang === 'zh-CN' ? '背景暗化遮罩（保证可读性）' : 'Readability scrim'}</Label>
-                <span className="font-mono text-muted-foreground">
-                  {Math.round(theme.backgroundDim * 100)}%
-                </span>
-              </div>
-              <Slider
-                min={0}
-                max={65}
-                step={1}
-                value={[Math.round(theme.backgroundDim * 100)]}
-                onValueChange={([v]) => patchTheme({ backgroundDim: v / 100 })}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <Label>{lang === 'zh-CN' ? '卡片纸面通透度' : 'Surface opacity'}</Label>
-                <span className="font-mono text-muted-foreground">
-                  {Math.round(theme.surfaceOpacity * 100)}%
-                </span>
-              </div>
-              <Slider
-                min={65}
-                max={100}
-                step={1}
-                value={[Math.round(theme.surfaceOpacity * 100)]}
-                onValueChange={([v]) => patchTheme({ surfaceOpacity: v / 100 })}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <Label>{lang === 'zh-CN' ? '快捷方式图标尺寸' : 'Shortcut icon size'}</Label>
-                <span className="font-mono text-muted-foreground">{theme.iconSize}px</span>
-              </div>
-              <Slider
-                min={40}
-                max={60}
-                step={2}
-                value={[theme.iconSize]}
-                onValueChange={([v]) => patchTheme({ iconSize: v })}
-              />
-            </div>
-          </div>
-
-          <Separator />
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>{lang === 'zh-CN' ? '纸面配色方案' : 'Color theme'}</Label>
-              <Select
-                value={theme.theme}
-                onValueChange={(v) => patchTheme({ theme: v as ThemeId })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="warm-paper">Warm Paper（暖纸）</SelectItem>
-                  <SelectItem value="soft-sage">Soft Sage（浅苔）</SelectItem>
-                  <SelectItem value="soft-clay">Soft Clay（陶砂）</SelectItem>
-                  <SelectItem value="ink-dark">Ink Dark（夜墨）</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>{lang === 'zh-CN' ? '界面语言' : 'Language'}</Label>
-              <Select
-                value={theme.language}
-                onValueChange={(v) => patchTheme({ language: v as 'zh-CN' | 'en' })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="zh-CN">简体中文</SelectItem>
-                  <SelectItem value="en">English</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 2. Search Engine Preferences */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Search className="h-4 w-4 text-primary" />
-            <span>{lang === 'zh-CN' ? '起始页搜索引擎配置' : 'Search Engine Preferences'}</span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>{lang === 'zh-CN' ? '默认搜索引擎' : 'Default search engine'}</Label>
-              <Select
-                value={search.activeEngineId}
-                onValueChange={(v) => patchSearch({ activeEngineId: v as SearchEngineId })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SEARCH_ENGINES.map((engine) => (
-                    <SelectItem key={engine.id} value={engine.id}>
-                      {engine.name}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value="custom">
-                    {lang === 'zh-CN' ? '自定义搜索引擎' : 'Custom engine'}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-border/75 px-3 py-2">
-              <div className="space-y-0.5">
-                <Label htmlFor="search-new-tab">
-                  {lang === 'zh-CN' ? '在新标签页打开搜索结果' : 'Open search in new tab'}
-                </Label>
-                <p className="text-[11px] text-muted-foreground">
-                  {lang === 'zh-CN' ? '保留当前起始页不跳转' : 'Keep the start page open'}
-                </p>
-              </div>
-              <Switch
-                id="search-new-tab"
-                checked={search.openInNewTab}
-                onCheckedChange={(openInNewTab) => patchSearch({ openInNewTab })}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[180px_1fr]">
-            <div className="space-y-1.5">
-              <Label htmlFor="custom-engine-name">
-                {lang === 'zh-CN' ? '自定义引擎名称' : 'Custom engine name'}
-              </Label>
-              <Input
-                id="custom-engine-name"
-                value={search.customEngineName}
-                onChange={(e) => patchSearch({ customEngineName: e.target.value })}
-                placeholder="Kagi"
-                className="text-xs"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="custom-engine-url">
-                {lang === 'zh-CN' ? '自定义搜索 URL 模板（使用 {q} 占位）' : 'Custom URL template ({q} placeholder)'}
-              </Label>
-              <Input
-                id="custom-engine-url"
-                value={search.customEngineUrl}
-                onChange={(e) => patchSearch({ customEngineUrl: e.target.value })}
-                placeholder="https://kagi.com/search?q={q}"
-                className="font-mono text-xs"
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 3. GitHub Page Acceleration & Private Repo Token */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Zap className="h-4 w-4 text-primary" />
-                <span>{lang === 'zh-CN' ? 'GitHub 网页内容加速与私有 Token' : 'GitHub Page Boost & Private PAT'}</span>
-              </CardTitle>
-              <CardDescription className="mt-1">
-                {lang === 'zh-CN'
-                  ? '在 github.com / gist.github.com 网页中注入加速下载按钮，支持 HTTP 下载自动拦截、Git Clone 面板与私有仓库 PAT。'
-                  : 'Inject accelerated download buttons on GitHub pages, with optional HTTP auto-interception, Git Clone panel, and private PAT.'}
-              </CardDescription>
-            </div>
-            <Switch
-              checked={accel.enabled}
-              onCheckedChange={(enabled) => patchAccel({ enabled })}
-              aria-label="Enable GitHub acceleration"
-            />
-          </div>
-        </CardHeader>
-
-        <CardContent className="space-y-5">
-          {/* Mirror domain selection */}
-          <div className="space-y-2.5">
-            <Label className="flex items-center gap-1.5">
-              <Globe className="h-3.5 w-3.5 text-muted-foreground" />
-              <span>{lang === 'zh-CN' ? '加速代理域名' : 'Proxy Mirror Domain'}</span>
-            </Label>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {nodes.map((node) => {
-                const selected = accel.activeDomain === node.host;
-                return (
-                  <div
-                    key={node.host}
-                    onClick={() => patchAccel({ activeDomain: node.host })}
-                    className={`flex items-start justify-between gap-2 rounded-lg border p-3 transition-colors cursor-pointer ${
-                      selected
-                        ? 'border-primary/70 bg-primary/8'
-                        : 'border-border/80 bg-background/50 hover:border-border'
-                    }`}
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-xs font-semibold text-foreground">
-                          {node.host}
-                        </span>
-                        {node.badge && <Badge variant="default">{node.badge}</Badge>}
-                      </div>
-                      <p className="text-[11px] text-muted-foreground">{node.description}</p>
+                  <Icon
+                    className={cn(
+                      'mt-0.5 h-4 w-4 shrink-0',
+                      active ? 'text-primary-foreground' : 'text-primary',
+                    )}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold leading-tight">{item.label}</div>
+                    <div
+                      className={cn(
+                        'mt-0.5 text-[11px] leading-snug',
+                        active ? 'text-primary-foreground/80' : 'text-muted-foreground',
+                      )}
+                    >
+                      {item.desc}
                     </div>
-                    {node.custom && (
+                  </div>
+                </button>
+              );
+            })}
+          </nav>
+        </Card>
+
+        {/* Active Section Panel */}
+        <div className="space-y-5">
+          {section === 'appearance' && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <ImagePlus className="h-4 w-4 text-primary" />
+                  <span>{lang === 'zh-CN' ? '背景壁纸与纸面主题' : 'Wallpaper & Appearance'}</span>
+                </CardTitle>
+                <CardDescription>
+                  {lang === 'zh-CN'
+                    ? '支持上传本地图片、粘贴壁纸链接或选用氛围预设；开启壁纸后自动切换通透磨砂与可读遮罩。'
+                    : 'Upload a local image, paste a URL, or select an atmospheric preset with automatic frosted-glass legibility.'}
+                </CardDescription>
+              </CardHeader>
+
+              <CardContent className="space-y-5">
+                <div className="space-y-2">
+                  <Label>{lang === 'zh-CN' ? '精选氛围背景' : 'Atmospheric presets'}</Label>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    {WALLPAPER_PRESETS.map((preset) => {
+                      const active = !theme.backgroundImage && theme.backgroundPreset === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            patchTheme({ backgroundPreset: preset.id, backgroundImage: '' });
+                            setBgUrlInput('');
+                          }}
+                          className={cn(
+                            'flex flex-col gap-1.5 rounded-xl border p-2 text-left transition-all cursor-pointer',
+                            active
+                              ? 'border-primary ring-1 ring-primary/40 bg-primary/6'
+                              : 'border-border/80 bg-background/50 hover:border-border',
+                          )}
+                        >
+                          <div
+                            className="h-14 w-full rounded-lg border border-black/10"
+                            style={{ background: preset.previewStyle }}
+                          />
+                          <div className="flex items-center justify-between px-0.5">
+                            <span className="text-xs font-medium">
+                              {lang === 'zh-CN' ? preset.nameZh : preset.nameEn}
+                            </span>
+                            {active && <Badge variant="default">当前</Badge>}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>
+                    {lang === 'zh-CN'
+                      ? '自定义背景图片（本地上传 / 图片链接）'
+                      : 'Custom wallpaper (Upload / URL)'}
+                  </Label>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      ref={wallpaperInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleUploadWallpaper}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => wallpaperInputRef.current?.click()}
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>{lang === 'zh-CN' ? '上传本地图片' : 'Upload image'}</span>
+                    </Button>
+                    <Input
+                      value={bgUrlInput}
+                      onChange={(e) => setBgUrlInput(e.target.value)}
+                      placeholder="https://images.unsplash.com/..."
+                      className="flex-1 min-w-[200px] text-xs"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        if (!bgUrlInput.trim()) return;
+                        patchTheme({
+                          backgroundImage: bgUrlInput.trim(),
+                          backgroundPreset: 'none',
+                        });
+                        toast.success(lang === 'zh-CN' ? '已应用图片背景' : 'Image wallpaper applied');
+                      }}
+                    >
+                      {lang === 'zh-CN' ? '应用链接' : 'Apply URL'}
+                    </Button>
+                    {(theme.backgroundImage || theme.backgroundPreset !== 'none') && (
                       <Button
+                        type="button"
                         variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 shrink-0 text-muted-foreground hover:text-destructive"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleRemoveCustomDomain(node.host);
+                        size="sm"
+                        onClick={() => {
+                          patchTheme({ backgroundImage: '', backgroundPreset: 'none' });
+                          setBgUrlInput('');
                         }}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        {lang === 'zh-CN' ? '恢复纯净纸面' : 'Reset'}
                       </Button>
                     )}
                   </div>
-                );
-              })}
-            </div>
-
-            <form onSubmit={handleAddCustomDomain} className="flex gap-2 pt-1">
-              <Input
-                value={customDomainInput}
-                onChange={(e) => setCustomDomainInput(e.target.value)}
-                placeholder={
-                  lang === 'zh-CN'
-                    ? '添加自定义加速域名（如 my-proxy.example.com）'
-                    : 'Add custom proxy host'
-                }
-                className="font-mono text-xs"
-              />
-              <Button type="submit" variant="outline" size="sm" className="shrink-0 gap-1">
-                <Plus className="h-3.5 w-3.5" />
-                <span>{lang === 'zh-CN' ? '添加' : 'Add'}</span>
-              </Button>
-            </form>
-          </div>
-
-          <Separator />
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex items-start justify-between gap-3 rounded-lg border border-border/75 p-3">
-              <div className="space-y-0.5">
-                <Label htmlFor="auto-intercept-switch">
-                  {lang === 'zh-CN' ? 'HTTP 下载自动拦截' : 'Auto-intercept HTTP downloads'}
-                </Label>
-                <p className="text-[11px] text-muted-foreground">
-                  {lang === 'zh-CN'
-                    ? '点击 Release/Archive/Raw/Actions 链接时后台自动走加速'
-                    : 'Redirect direct GitHub downloads via active proxy'}
-                </p>
-              </div>
-              <Switch
-                id="auto-intercept-switch"
-                checked={accel.autoInterceptDownloads}
-                disabled={!accel.enabled}
-                onCheckedChange={(autoInterceptDownloads) => patchAccel({ autoInterceptDownloads })}
-              />
-            </div>
-
-            <div className="flex items-start justify-between gap-3 rounded-lg border border-border/75 p-3">
-              <div className="space-y-0.5">
-                <Label htmlFor="git-clone-switch">
-                  {lang === 'zh-CN' ? 'Code 面板 Git Clone 加速' : 'Inject Git Clone accelerator'}
-                </Label>
-                <p className="text-[11px] text-muted-foreground">
-                  {lang === 'zh-CN'
-                    ? '在仓库 <> Code 面板注入加速克隆命令与 Token 开关'
-                    : 'Add accelerated clone command inside <> Code panel'}
-                </p>
-              </div>
-              <Switch
-                id="git-clone-switch"
-                checked={accel.gitCloneEnabled}
-                disabled={!accel.enabled}
-                onCheckedChange={(gitCloneEnabled) => patchAccel({ gitCloneEnabled })}
-              />
-            </div>
-          </div>
-
-          <Separator />
-
-          {/* Private Repo PAT */}
-          <div className="space-y-3">
-            <Label htmlFor="github-pat-input" className="flex items-center gap-1.5">
-              <KeyRound className="h-3.5 w-3.5 text-primary" />
-              <span>GitHub Personal Access Token（私有仓库加速，仅存本地）</span>
-            </Label>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Input
-                  id="github-pat-input"
-                  type={showToken ? 'text' : 'password'}
-                  value={accel.githubToken}
-                  onChange={(e) => patchAccel({ githubToken: e.target.value.trim() })}
-                  placeholder="github_pat_... 或 ghp_..."
-                  className="pr-9 font-mono text-xs"
-                  autoComplete="off"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowToken((v) => !v)}
-                  aria-label="Toggle token visibility"
-                  className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground cursor-pointer"
-                >
-                  {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-              {accel.githubToken && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    patchAccel({ githubToken: '', privateRepoEnabled: false });
-                    toast.success(lang === 'zh-CN' ? '已清除本地 Token' : 'Token cleared');
-                  }}
-                >
-                  {lang === 'zh-CN' ? '清空' : 'Clear'}
-                </Button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-border/75 p-3">
-                <Label htmlFor="private-repo-switch" className="font-normal">
-                  {lang === 'zh-CN' ? '启用私有仓库 Token 转换' : 'Enable private repo PAT'}
-                </Label>
-                <Switch
-                  id="private-repo-switch"
-                  checked={accel.privateRepoEnabled}
-                  disabled={!accel.githubToken}
-                  onCheckedChange={(privateRepoEnabled) => patchAccel({ privateRepoEnabled })}
-                />
-              </div>
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-border/75 p-3">
-                <Label htmlFor="auto-detect-private-switch" className="font-normal">
-                  {lang === 'zh-CN' ? '仅在 Private 仓库自动附加' : 'Auto-detect Private badge'}
-                </Label>
-                <Switch
-                  id="auto-detect-private-switch"
-                  checked={accel.autoDetectPrivateRepo}
-                  disabled={!accel.githubToken}
-                  onCheckedChange={(autoDetectPrivateRepo) => patchAccel({ autoDetectPrivateRepo })}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>{lang === 'zh-CN' ? 'HTTP 下载 Token 格式' : 'Download token format'}</Label>
-                <Select
-                  value={accel.tokenMode}
-                  onValueChange={(v) => patchAccel({ tokenMode: v as PrivateTokenMode })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="path_prefix">/token/&lt;PAT&gt;/https://...</SelectItem>
-                    <SelectItem value="target_auth">/https://oauth2:&lt;PAT&gt;@github.com/...</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>{lang === 'zh-CN' ? 'Git Clone Token 格式' : 'Git Clone token format'}</Label>
-                <Select
-                  value={accel.cloneTokenMode}
-                  onValueChange={(v) => patchAccel({ cloneTokenMode: v as PrivateTokenMode })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="path_prefix">路径前缀 /token/&lt;PAT&gt;/...</SelectItem>
-                    <SelectItem value="proxy_auth">域名凭证 oauth2:&lt;PAT&gt;@proxy</SelectItem>
-                    <SelectItem value="target_auth">目标内嵌 oauth2:&lt;PAT&gt;@github</SelectItem>
-                    <SelectItem value="header">Header: git -c http.extraheader=...</SelectItem>
-                    <SelectItem value="native">Git 原生交互凭证</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-2 rounded-lg border border-border/70 bg-secondary/40 p-3 text-xs text-muted-foreground">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-              <p>
-                {lang === 'zh-CN'
-                  ? '建议使用短期 Fine-grained PAT（仅授予所需仓库的 Contents: Read-only 权限），勿将含明文 Token 的地址提交至公开仓库。'
-                  : 'Use a short-lived Fine-grained PAT with minimal Contents: Read-only scope.'}
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 4. Data Backup & Upcoming Cloud Sync (GitHub / Google) */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Cloud className="h-4 w-4 text-primary" />
-                <span>{lang === 'zh-CN' ? '数据备份与云同步' : 'Backup & Cloud Sync'}</span>
-              </CardTitle>
-              <CardDescription className="mt-1">
-                {lang === 'zh-CN'
-                  ? '当前为纯静态本地运行；已预留标准化 Schema v2 备份结构，后续配置后端即可无缝接入 GitHub / Google 账号跨设备同步。'
-                  : 'Currently running 100% locally. Standard v2 sync schema is ready for future GitHub / Google OAuth backend sync.'}
-              </CardDescription>
-            </div>
-            <Badge variant="outline">
-              {lang === 'zh-CN' ? '纯本地模式' : 'Local-only'}
-            </Badge>
-          </div>
-        </CardHeader>
-
-        <CardContent className="space-y-4">
-          {/* Local JSON Import/Export */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/75 bg-background/60 p-3.5">
-            <div className="space-y-0.5">
-              <div className="text-xs font-semibold">
-                {lang === 'zh-CN' ? '本地配置导入 / 导出（JSON）' : 'Local JSON Export / Import'}
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                {lang === 'zh-CN'
-                  ? '包含快捷方式、搜索引擎、主题壁纸、已保存会话、待办与代理域名（默认不导出明文 PAT）。'
-                  : 'Includes quick links, search engine, theme, sessions, todos & mirror hosts (PAT omitted).'}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                ref={backupInputRef}
-                type="file"
-                accept="application/json"
-                className="hidden"
-                onChange={handleImportBackup}
-              />
-              <Button variant="outline" size="sm" className="gap-1.5" onClick={handleExportBackup}>
-                <Download className="h-3.5 w-3.5" />
-                <span>{lang === 'zh-CN' ? '导出备份' : 'Export'}</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5"
-                onClick={() => backupInputRef.current?.click()}
-              >
-                <Upload className="h-3.5 w-3.5" />
-                <span>{lang === 'zh-CN' ? '导入恢复' : 'Import'}</span>
-              </Button>
-            </div>
-          </div>
-
-          {/* Upcoming GitHub / Google Sync Placeholder */}
-          <div className="rounded-xl border border-dashed border-border/90 bg-muted/35 p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="space-y-0.5">
-                <div className="text-xs font-semibold text-foreground">
-                  {lang === 'zh-CN' ? '账号云同步（即将支持）' : 'Cloud Account Sync (Coming Soon)'}
                 </div>
-                <p className="text-[11px] text-muted-foreground">
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <Label>{lang === 'zh-CN' ? '背景模糊度' : 'Backdrop blur'}</Label>
+                      <span className="font-mono text-muted-foreground">{theme.backgroundBlur}px</span>
+                    </div>
+                    <Slider
+                      min={0}
+                      max={24}
+                      step={1}
+                      value={[theme.backgroundBlur]}
+                      onValueChange={([v]) => patchTheme({ backgroundBlur: v })}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <Label>{lang === 'zh-CN' ? '背景暗化遮罩' : 'Readability scrim'}</Label>
+                      <span className="font-mono text-muted-foreground">
+                        {Math.round(theme.backgroundDim * 100)}%
+                      </span>
+                    </div>
+                    <Slider
+                      min={0}
+                      max={65}
+                      step={1}
+                      value={[Math.round(theme.backgroundDim * 100)]}
+                      onValueChange={([v]) => patchTheme({ backgroundDim: v / 100 })}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <Label>{lang === 'zh-CN' ? '卡片纸面通透度' : 'Surface opacity'}</Label>
+                      <span className="font-mono text-muted-foreground">
+                        {Math.round(theme.surfaceOpacity * 100)}%
+                      </span>
+                    </div>
+                    <Slider
+                      min={65}
+                      max={100}
+                      step={1}
+                      value={[Math.round(theme.surfaceOpacity * 100)]}
+                      onValueChange={([v]) => patchTheme({ surfaceOpacity: v / 100 })}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <Label>{lang === 'zh-CN' ? '快捷方式图标尺寸' : 'Shortcut icon size'}</Label>
+                      <span className="font-mono text-muted-foreground">{theme.iconSize}px</span>
+                    </div>
+                    <Slider
+                      min={40}
+                      max={60}
+                      step={2}
+                      value={[theme.iconSize]}
+                      onValueChange={([v]) => patchTheme({ iconSize: v })}
+                    />
+                  </div>
+                </div>
+
+                <Separator />
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label>{lang === 'zh-CN' ? '纸面配色方案' : 'Color theme'}</Label>
+                    <Select
+                      value={theme.theme}
+                      onValueChange={(v) => patchTheme({ theme: v as ThemeId })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="warm-paper">Warm Paper（暖纸）</SelectItem>
+                        <SelectItem value="soft-sage">Soft Sage（浅苔）</SelectItem>
+                        <SelectItem value="soft-clay">Soft Clay（陶砂）</SelectItem>
+                        <SelectItem value="ink-dark">Ink Dark（夜墨）</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label>{lang === 'zh-CN' ? '界面语言' : 'Language'}</Label>
+                    <Select
+                      value={theme.language}
+                      onValueChange={(v) => patchTheme({ language: v as 'zh-CN' | 'en' })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="zh-CN">简体中文</SelectItem>
+                        <SelectItem value="en">English</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {section === 'search' && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Search className="h-4 w-4 text-primary" />
+                  <span>{lang === 'zh-CN' ? '起始页搜索引擎配置' : 'Search Engine Preferences'}</span>
+                </CardTitle>
+                <CardDescription>
                   {lang === 'zh-CN'
-                    ? '接入后端后，可通过 GitHub 或 Google 登录实现快捷方式、待办、主题与偏好跨设备自动同步。'
-                    : 'Sign in with GitHub or Google once backend sync is enabled to keep settings in sync across devices.'}
-                </p>
-              </div>
-              <Badge variant="secondary">
-                {lang === 'zh-CN' ? '等待后端接入' : 'Backend pending'}
-              </Badge>
-            </div>
+                    ? '设置默认搜索引擎、打开方式，以及自定义任意支持查询参数的引擎。'
+                    : 'Configure your default engine, tab behavior, and custom URL template.'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label>{lang === 'zh-CN' ? '默认搜索引擎' : 'Default search engine'}</Label>
+                    <Select
+                      value={search.activeEngineId}
+                      onValueChange={(v) => patchSearch({ activeEngineId: v as SearchEngineId })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {SEARCH_ENGINES.map((engine) => (
+                          <SelectItem key={engine.id} value={engine.id}>
+                            {engine.name}
+                          </SelectItem>
+                        ))}
+                        <SelectItem value="custom">
+                          {lang === 'zh-CN' ? '自定义搜索引擎' : 'Custom engine'}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
 
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled
-                className="gap-2 opacity-75"
-              >
-                <span>GitHub {lang === 'zh-CN' ? '登录同步' : 'Sync'}</span>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled
-                className="gap-2 opacity-75"
-              >
-                <span>Google {lang === 'zh-CN' ? '登录同步' : 'Sync'}</span>
-              </Button>
-            </div>
-          </div>
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-border/75 px-3.5 py-2.5">
+                    <div className="space-y-0.5">
+                      <Label htmlFor="search-new-tab">
+                        {lang === 'zh-CN' ? '在新标签页打开结果' : 'Open search in new tab'}
+                      </Label>
+                      <p className="text-[11px] text-muted-foreground">
+                        {lang === 'zh-CN' ? '保留当前起始页不跳转' : 'Keep the start page open'}
+                      </p>
+                    </div>
+                    <Switch
+                      id="search-new-tab"
+                      checked={search.openInNewTab}
+                      onCheckedChange={(openInNewTab) => patchSearch({ openInNewTab })}
+                    />
+                  </div>
+                </div>
 
-          <Separator />
+                <Separator />
 
-          <div className="flex items-center justify-between gap-4">
-            <div className="space-y-0.5">
-              <Label htmlFor="close-dup-newtab">
-                {lang === 'zh-CN' ? '自动关闭多余的空白新标签页' : 'Auto-close extra duplicate new tabs'}
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                {lang === 'zh-CN'
-                  ? '打开新标签页时，若已有多个空白 LoomDeck 页面，自动保留当前页并清理多余页。'
-                  : 'Keeps only one blank LoomDeck tab open when creating new tabs.'}
-              </p>
-            </div>
-            <Switch
-              id="close-dup-newtab"
-              checked={theme.closeDuplicateNewTabs}
-              onCheckedChange={(closeDuplicateNewTabs) => patchTheme({ closeDuplicateNewTabs })}
-            />
-          </div>
-        </CardContent>
-      </Card>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[180px_1fr]">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="custom-engine-name">
+                      {lang === 'zh-CN' ? '自定义引擎名称' : 'Custom engine name'}
+                    </Label>
+                    <Input
+                      id="custom-engine-name"
+                      value={search.customEngineName}
+                      onChange={(e) => patchSearch({ customEngineName: e.target.value })}
+                      placeholder="Kagi"
+                      className="text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="custom-engine-url">
+                      {lang === 'zh-CN'
+                        ? '自定义搜索 URL 模板（使用 {q} 占位）'
+                        : 'Custom URL template ({q} placeholder)'}
+                    </Label>
+                    <Input
+                      id="custom-engine-url"
+                      value={search.customEngineUrl}
+                      onChange={(e) => patchSearch({ customEngineUrl: e.target.value })}
+                      placeholder="https://kagi.com/search?q={q}"
+                      className="font-mono text-xs"
+                    />
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {section === 'accelerator' && (
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <Zap className="h-4 w-4 text-primary" />
+                      <span>
+                        {lang === 'zh-CN'
+                          ? 'GitHub 网页内容加速与私有 Token'
+                          : 'GitHub Page Boost & Private PAT'}
+                      </span>
+                    </CardTitle>
+                    <CardDescription className="mt-1">
+                      {lang === 'zh-CN'
+                        ? '在 github.com / gist.github.com 注入加速下载按钮，支持 HTTP 下载自动拦截、Git Clone 面板与私有仓库 PAT。'
+                        : 'Inject accelerated download buttons on GitHub pages, with optional HTTP auto-interception, Git Clone panel, and private PAT.'}
+                    </CardDescription>
+                  </div>
+                  <Switch
+                    checked={accel.enabled}
+                    onCheckedChange={(enabled) => patchAccel({ enabled })}
+                    aria-label="Enable GitHub acceleration"
+                  />
+                </div>
+              </CardHeader>
+
+              <CardContent className="space-y-5">
+                <div className="space-y-2.5">
+                  <Label className="flex items-center gap-1.5">
+                    <Globe className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span>{lang === 'zh-CN' ? '加速代理域名' : 'Proxy Mirror Domain'}</span>
+                  </Label>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {nodes.map((node) => {
+                      const selected = accel.activeDomain === node.host;
+                      return (
+                        <div
+                          key={node.host}
+                          onClick={() => patchAccel({ activeDomain: node.host })}
+                          className={`flex items-start justify-between gap-2 rounded-xl border p-3 transition-colors cursor-pointer ${
+                            selected
+                              ? 'border-primary/70 bg-primary/8'
+                              : 'border-border/80 bg-background/50 hover:border-border'
+                          }`}
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-xs font-semibold text-foreground">
+                                {node.host}
+                              </span>
+                              {node.badge && <Badge variant="default">{node.badge}</Badge>}
+                            </div>
+                            <p className="text-[11px] text-muted-foreground">{node.description}</p>
+                          </div>
+                          {node.custom && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-6 w-6 shrink-0 text-muted-foreground hover:text-destructive"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRemoveCustomDomain(node.host);
+                              }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <form onSubmit={handleAddCustomDomain} className="flex gap-2 pt-1">
+                    <Input
+                      value={customDomainInput}
+                      onChange={(e) => setCustomDomainInput(e.target.value)}
+                      placeholder={
+                        lang === 'zh-CN'
+                          ? '添加自定义加速域名（如 my-proxy.example.com）'
+                          : 'Add custom proxy host'
+                      }
+                      className="font-mono text-xs"
+                    />
+                    <Button type="submit" variant="outline" size="sm" className="shrink-0 gap-1">
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{lang === 'zh-CN' ? '添加' : 'Add'}</span>
+                    </Button>
+                  </form>
+                </div>
+
+                <Separator />
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="flex items-start justify-between gap-3 rounded-xl border border-border/75 p-3.5">
+                    <div className="space-y-0.5">
+                      <Label htmlFor="auto-intercept-switch">
+                        {lang === 'zh-CN' ? 'HTTP 下载自动拦截' : 'Auto-intercept HTTP downloads'}
+                      </Label>
+                      <p className="text-[11px] text-muted-foreground">
+                        {lang === 'zh-CN'
+                          ? '点击 Release/Archive/Raw/Actions 链接时后台自动走加速'
+                          : 'Redirect direct GitHub downloads via active proxy'}
+                      </p>
+                    </div>
+                    <Switch
+                      id="auto-intercept-switch"
+                      checked={accel.autoInterceptDownloads}
+                      disabled={!accel.enabled}
+                      onCheckedChange={(autoInterceptDownloads) =>
+                        patchAccel({ autoInterceptDownloads })
+                      }
+                    />
+                  </div>
+
+                  <div className="flex items-start justify-between gap-3 rounded-xl border border-border/75 p-3.5">
+                    <div className="space-y-0.5">
+                      <Label htmlFor="git-clone-switch">
+                        {lang === 'zh-CN' ? 'Code 面板 Git Clone 加速' : 'Inject Git Clone accelerator'}
+                      </Label>
+                      <p className="text-[11px] text-muted-foreground">
+                        {lang === 'zh-CN'
+                          ? '在仓库 <> Code 面板注入加速克隆命令与 Token 开关'
+                          : 'Add accelerated clone command inside <> Code panel'}
+                      </p>
+                    </div>
+                    <Switch
+                      id="git-clone-switch"
+                      checked={accel.gitCloneEnabled}
+                      disabled={!accel.enabled}
+                      onCheckedChange={(gitCloneEnabled) => patchAccel({ gitCloneEnabled })}
+                    />
+                  </div>
+                </div>
+
+                <Separator />
+
+                <div className="space-y-3">
+                  <Label htmlFor="github-pat-input" className="flex items-center gap-1.5">
+                    <KeyRound className="h-3.5 w-3.5 text-primary" />
+                    <span>GitHub Personal Access Token（私有仓库加速，仅存本地）</span>
+                  </Label>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Input
+                        id="github-pat-input"
+                        type={showToken ? 'text' : 'password'}
+                        value={accel.githubToken}
+                        onChange={(e) => patchAccel({ githubToken: e.target.value.trim() })}
+                        placeholder="github_pat_... 或 ghp_..."
+                        className="pr-9 font-mono text-xs"
+                        autoComplete="off"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowToken((v) => !v)}
+                        aria-label="Toggle token visibility"
+                        className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground cursor-pointer"
+                      >
+                        {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    {accel.githubToken && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          patchAccel({ githubToken: '', privateRepoEnabled: false });
+                          toast.success(lang === 'zh-CN' ? '已清除本地 Token' : 'Token cleared');
+                        }}
+                      >
+                        {lang === 'zh-CN' ? '清空' : 'Clear'}
+                      </Button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-border/75 p-3">
+                      <Label htmlFor="private-repo-switch" className="font-normal">
+                        {lang === 'zh-CN' ? '启用私有仓库 Token 转换' : 'Enable private repo PAT'}
+                      </Label>
+                      <Switch
+                        id="private-repo-switch"
+                        checked={accel.privateRepoEnabled}
+                        disabled={!accel.githubToken}
+                        onCheckedChange={(privateRepoEnabled) => patchAccel({ privateRepoEnabled })}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-border/75 p-3">
+                      <Label htmlFor="auto-detect-private-switch" className="font-normal">
+                        {lang === 'zh-CN' ? '仅在 Private 仓库自动附加' : 'Auto-detect Private badge'}
+                      </Label>
+                      <Switch
+                        id="auto-detect-private-switch"
+                        checked={accel.autoDetectPrivateRepo}
+                        disabled={!accel.githubToken}
+                        onCheckedChange={(autoDetectPrivateRepo) =>
+                          patchAccel({ autoDetectPrivateRepo })
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label>{lang === 'zh-CN' ? 'HTTP 下载 Token 格式' : 'Download token format'}</Label>
+                      <Select
+                        value={accel.tokenMode}
+                        onValueChange={(v) => patchAccel({ tokenMode: v as PrivateTokenMode })}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="path_prefix">/token/&lt;PAT&gt;/https://...</SelectItem>
+                          <SelectItem value="target_auth">/https://oauth2:&lt;PAT&gt;@github.com/...</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>{lang === 'zh-CN' ? 'Git Clone Token 格式' : 'Git Clone token format'}</Label>
+                      <Select
+                        value={accel.cloneTokenMode}
+                        onValueChange={(v) => patchAccel({ cloneTokenMode: v as PrivateTokenMode })}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="path_prefix">路径前缀 /token/&lt;PAT&gt;/...</SelectItem>
+                          <SelectItem value="proxy_auth">域名凭证 oauth2:&lt;PAT&gt;@proxy</SelectItem>
+                          <SelectItem value="target_auth">目标内嵌 oauth2:&lt;PAT&gt;@github</SelectItem>
+                          <SelectItem value="header">Header: git -c http.extraheader=...</SelectItem>
+                          <SelectItem value="native">Git 原生交互凭证</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-2 rounded-xl border border-border/70 bg-secondary/40 p-3 text-xs text-muted-foreground">
+                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                    <p>
+                      {lang === 'zh-CN'
+                        ? '建议使用短期 Fine-grained PAT（仅授予所需仓库的 Contents: Read-only 权限），勿将含明文 Token 的地址提交至公开仓库。'
+                        : 'Use a short-lived Fine-grained PAT with minimal Contents: Read-only scope.'}
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {section === 'sync' && (
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <Cloud className="h-4 w-4 text-primary" />
+                      <span>{lang === 'zh-CN' ? '数据备份与云同步' : 'Backup & Cloud Sync'}</span>
+                    </CardTitle>
+                    <CardDescription className="mt-1">
+                      {lang === 'zh-CN'
+                        ? '当前为纯静态本地运行；已预留标准化 Schema v2 备份结构，后续配置后端即可无缝接入 GitHub / Google 登录同步。'
+                        : 'Currently running 100% locally. Standard v2 sync schema is ready for future GitHub / Google OAuth backend sync.'}
+                    </CardDescription>
+                  </div>
+                  <Badge variant="outline">
+                    {lang === 'zh-CN' ? '纯本地模式' : 'Local-only'}
+                  </Badge>
+                </div>
+              </CardHeader>
+
+              <CardContent className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/75 bg-background/60 p-4">
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-semibold">
+                      {lang === 'zh-CN' ? '本地配置导入 / 导出（JSON）' : 'Local JSON Export / Import'}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {lang === 'zh-CN'
+                        ? '包含快捷方式、搜索引擎、主题壁纸、已保存会话、待办与代理域名（默认不导出明文 PAT）。'
+                        : 'Includes quick links, search engine, theme, sessions, todos & mirror hosts (PAT omitted).'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={backupInputRef}
+                      type="file"
+                      accept="application/json"
+                      className="hidden"
+                      onChange={handleImportBackup}
+                    />
+                    <Button variant="outline" size="sm" className="gap-1.5" onClick={handleExportBackup}>
+                      <Download className="h-3.5 w-3.5" />
+                      <span>{lang === 'zh-CN' ? '导出备份' : 'Export'}</span>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => backupInputRef.current?.click()}
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>{lang === 'zh-CN' ? '导入恢复' : 'Import'}</span>
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-dashed border-border/90 bg-muted/35 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-semibold text-foreground">
+                        {lang === 'zh-CN' ? '账号云同步（即将支持）' : 'Cloud Account Sync (Coming Soon)'}
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        {lang === 'zh-CN'
+                          ? '接入后端后，可通过 GitHub 或 Google 登录实现快捷方式、待办、主题与偏好跨设备自动同步。'
+                          : 'Sign in with GitHub or Google once backend sync is enabled to sync across devices.'}
+                      </p>
+                    </div>
+                    <Badge variant="secondary">
+                      {lang === 'zh-CN' ? '等待后端接入' : 'Backend pending'}
+                    </Badge>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" size="sm" disabled className="gap-2 opacity-75">
+                      <span>GitHub {lang === 'zh-CN' ? '登录同步' : 'Sync'}</span>
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" disabled className="gap-2 opacity-75">
+                      <span>Google {lang === 'zh-CN' ? '登录同步' : 'Sync'}</span>
+                    </Button>
+                  </div>
+                </div>
+
+                <Separator />
+
+                <div className="flex items-center justify-between gap-4">
+                  <div className="space-y-0.5">
+                    <Label htmlFor="close-dup-newtab">
+                      {lang === 'zh-CN' ? '自动关闭多余的空白新标签页' : 'Auto-close extra duplicate new tabs'}
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                      {lang === 'zh-CN'
+                        ? '打开新标签页时，若已有多个空白 LoomDeck 页面，自动保留当前页并清理多余页。'
+                        : 'Keeps only one blank LoomDeck tab open when creating new tabs.'}
+                    </p>
+                  </div>
+                  <Switch
+                    id="close-dup-newtab"
+                    checked={theme.closeDuplicateNewTabs}
+                    onCheckedChange={(closeDuplicateNewTabs) => patchTheme({ closeDuplicateNewTabs })}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

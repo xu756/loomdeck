@@ -8,6 +8,8 @@ import {
   FolderOpen,
   FolderPlus,
   GripVertical,
+  LayoutGrid,
+  List,
   Pencil,
   Pin,
   Search,
@@ -95,11 +97,11 @@ function FolderTree({
                 onDrop={(e) => onDropOnFolder(e, folder.id)}
                 style={{ paddingLeft: `${depth * 14 + 8}px` }}
                 className={cn(
-                  'group flex items-center gap-1.5 rounded-lg pr-2 py-1.5 text-xs transition-colors cursor-pointer',
+                  'group flex items-center gap-1.5 rounded-xl pr-2.5 py-2 text-xs transition-all cursor-pointer',
                   isSelected
-                    ? 'bg-primary/12 font-medium text-primary'
-                    : 'text-foreground/85 hover:bg-accent/65',
-                  isDropTarget && 'ring-2 ring-primary bg-primary/15',
+                    ? 'bg-primary text-primary-foreground font-medium shadow-2xs'
+                    : 'text-foreground/85 hover:bg-accent/70',
+                  isDropTarget && 'ring-2 ring-primary bg-primary/15 text-foreground',
                 )}
                 onClick={() => onSelect(folder.id)}
               >
@@ -111,8 +113,10 @@ function FolderTree({
                   }}
                   aria-label="Toggle folder"
                   className={cn(
-                    'flex h-4 w-4 shrink-0 items-center justify-center rounded text-muted-foreground',
-                    hasSubFolders ? 'hover:bg-accent cursor-pointer' : 'opacity-0 pointer-events-none',
+                    'flex h-4 w-4 shrink-0 items-center justify-center rounded',
+                    hasSubFolders
+                      ? 'hover:bg-black/10 cursor-pointer'
+                      : 'opacity-0 pointer-events-none',
                   )}
                 >
                   {isExpanded ? (
@@ -122,12 +126,17 @@ function FolderTree({
                   )}
                 </button>
                 {isSelected ? (
-                  <FolderOpen className="h-3.5 w-3.5 shrink-0 text-primary" />
+                  <FolderOpen className="h-3.5 w-3.5 shrink-0" />
                 ) : (
-                  <Folder className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                  <Folder className="h-3.5 w-3.5 shrink-0 text-primary/75" />
                 )}
                 <span className="min-w-0 flex-1 truncate">{folder.title || 'Untitled'}</span>
-                <span className="font-mono text-[10px] text-muted-foreground">
+                <span
+                  className={cn(
+                    'font-mono text-[10px]',
+                    isSelected ? 'text-primary-foreground/80' : 'text-muted-foreground',
+                  )}
+                >
                   {folder.children?.length ?? 0}
                 </span>
               </div>
@@ -172,13 +181,12 @@ export function BookmarksPage() {
   const [selectedFolderId, setSelectedFolderId] = useState<string>('');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(['1', '2']));
   const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
 
-  // Drag & drop state
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropTargetItemId, setDropTargetItemId] = useState<string | null>(null);
   const [dropTargetFolderId, setDropTargetFolderId] = useState<string | null>(null);
 
-  // Dialog state
   const [dialogMode, setDialogMode] = useState<
     null | 'create-bookmark' | 'create-folder' | 'edit'
   >(null);
@@ -349,10 +357,6 @@ export function BookmarksPage() {
     setDraggedId(null);
 
     if (!sourceId || sourceId === targetItem.id || searchQuery.trim()) return;
-
-    // If dropping onto a folder item in the main list, drop inside if Shift isn't held?
-    // Even clearer: dropping on the row reorders within the current folder!
-    // To move into a folder, drop on the folder in the left sidebar or use folder drop zone.
     const parentId = targetItem.parentId || effectiveFolderId;
     if (isDescendantOf(tree, sourceId, parentId)) return;
 
@@ -363,8 +367,8 @@ export function BookmarksPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 px-4 py-7 sm:px-6">
-      {/* Header */}
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+      {/* Editorial Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
@@ -390,16 +394,15 @@ export function BookmarksPage() {
         </div>
       </div>
 
-      {/* Main Two-Column Bookmarks Workspace */}
+      {/* Dual-Pane Finder-Style Workspace */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-[260px_1fr] md:items-start">
-        {/* Left Folder Tree Sidebar */}
-        <Card className="p-3">
-          <div className="mb-2 flex items-center justify-between px-2">
+        <Card className="p-3 md:sticky md:top-20">
+          <div className="mb-2.5 flex items-center justify-between px-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              {lang === 'zh-CN' ? '书签目录' : 'Folders'}
+              {lang === 'zh-CN' ? '收藏目录' : 'Folders'}
             </span>
-            <span className="text-[10px] text-muted-foreground">
-              {lang === 'zh-CN' ? '可拖入归类' : 'Drop to move'}
+            <span className="text-[10px] text-muted-foreground/80">
+              {lang === 'zh-CN' ? '拖入归类' : 'Drop to move'}
             </span>
           </div>
           <ScrollArea className="max-h-[540px]">
@@ -424,9 +427,9 @@ export function BookmarksPage() {
           </ScrollArea>
         </Card>
 
-        {/* Right Bookmark Items Area */}
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-3.5">
+          {/* Search + View Toggle Toolbar */}
+          <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative flex-1 min-w-[220px]">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
@@ -435,18 +438,42 @@ export function BookmarksPage() {
                 placeholder={
                   lang === 'zh-CN' ? '搜索电脑上的全部书签...' : 'Search all bookmarks...'
                 }
-                className="pl-9 bg-card/80"
+                className="pl-9 paper-surface"
               />
             </div>
-            {!searchQuery.trim() && currentFolder && (
-              <span className="text-xs text-muted-foreground">
-                {lang === 'zh-CN' ? '拖拽行可排序，拖至左侧文件夹可移动' : 'Drag rows to reorder or drop onto sidebar folders'}
-              </span>
-            )}
+
+            <div className="glass-dock flex items-center rounded-xl border border-border/75 p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                aria-label="List view"
+                className={cn(
+                  'flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer',
+                  viewMode === 'list'
+                    ? 'bg-primary text-primary-foreground shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <List className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                aria-label="Grid view"
+                className={cn(
+                  'flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer',
+                  viewMode === 'grid'
+                    ? 'bg-primary text-primary-foreground shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
 
           <Card className="overflow-hidden">
-            <div className="flex items-center justify-between border-b border-border/60 px-4 py-2.5">
+            <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
               <div className="flex items-center gap-2 text-xs font-semibold">
                 <FolderOpen className="h-3.5 w-3.5 text-primary" />
                 <span>
@@ -456,14 +483,19 @@ export function BookmarksPage() {
                       : `Results for "${searchQuery.trim()}"`
                     : currentFolder?.title || (lang === 'zh-CN' ? '书签栏' : 'Bookmarks')}
                 </span>
-                <span className="font-mono text-[11px] font-normal text-muted-foreground">
+                <Badge variant="secondary" className="font-mono text-[10px]">
                   {displayedItems.length}
-                </span>
+                </Badge>
               </div>
+              {!searchQuery.trim() && (
+                <span className="hidden sm:inline text-[11px] text-muted-foreground">
+                  {lang === 'zh-CN' ? '拖拽可排序或移入左侧文件夹' : 'Drag to reorder or move'}
+                </span>
+              )}
             </div>
 
             {displayedItems.length === 0 ? (
-              <div className="p-10 text-center text-xs text-muted-foreground">
+              <div className="p-12 text-center text-xs text-muted-foreground">
                 {searchQuery.trim()
                   ? lang === 'zh-CN'
                     ? '未找到匹配的书签。'
@@ -472,7 +504,7 @@ export function BookmarksPage() {
                     ? '此文件夹为空，点击右上角添加书签或新建子文件夹。'
                     : 'This folder is empty. Add a bookmark or subfolder above.'}
               </div>
-            ) : (
+            ) : viewMode === 'list' ? (
               <div className="divide-y divide-border/45">
                 {displayedItems.map((item, idx) => {
                   const isFolder = isBookmarkFolder(item);
@@ -503,13 +535,13 @@ export function BookmarksPage() {
                         setDropTargetFolderId(null);
                       }}
                       className={cn(
-                        'group flex items-center gap-2.5 px-3 py-2.5 transition-colors hover:bg-accent/45',
+                        'group flex items-center gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-accent/45',
                         isDragging && 'opacity-45',
-                        isDropTarget && 'border-t-2 border-t-primary bg-primary/5',
+                        isDropTarget && 'border-t-2 border-t-primary bg-primary/8',
                       )}
                     >
                       {!searchQuery.trim() && (
-                        <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground/50 group-hover:text-muted-foreground" />
+                        <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground/45 group-hover:text-muted-foreground" />
                       )}
 
                       <button
@@ -522,17 +554,19 @@ export function BookmarksPage() {
                             openUrlsInTabs([item.url]);
                           }
                         }}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
                       >
-                        {isFolder ? (
-                          <Folder className="h-4 w-4 shrink-0 text-primary" />
-                        ) : (
-                          <img
-                            src={getFaviconUrl(item.url ?? '', 24)}
-                            alt=""
-                            className="h-4 w-4 shrink-0 rounded-xs object-contain"
-                          />
-                        )}
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border/55 bg-secondary/65">
+                          {isFolder ? (
+                            <Folder className="h-4 w-4 text-primary" />
+                          ) : (
+                            <img
+                              src={getFaviconUrl(item.url ?? '', 24)}
+                              alt=""
+                              className="h-4 w-4 rounded-xs object-contain"
+                            />
+                          )}
+                        </span>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <span className="truncate text-sm font-medium text-foreground/95">
@@ -552,7 +586,7 @@ export function BookmarksPage() {
                         </div>
                       </button>
 
-                      <div className="flex shrink-0 items-center gap-0.5 opacity-80 transition-opacity group-hover:opacity-100">
+                      <div className="flex shrink-0 items-center gap-0.5 opacity-75 transition-opacity group-hover:opacity-100">
                         {!isFolder && item.url && (
                           <>
                             <Button
@@ -598,12 +632,115 @@ export function BookmarksPage() {
                   );
                 })}
               </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 p-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                {displayedItems.map((item, idx) => {
+                  const isFolder = isBookmarkFolder(item);
+                  const isDragging = draggedId === item.id;
+                  const isDropTarget = dropTargetItemId === item.id && draggedId !== item.id;
+
+                  return (
+                    <div
+                      key={item.id}
+                      draggable={!searchQuery.trim()}
+                      onDragStart={(e) => {
+                        setDraggedId(item.id);
+                        e.dataTransfer.setData('text/plain', item.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                      }}
+                      onDragOver={(e) => {
+                        if (searchQuery.trim()) return;
+                        e.preventDefault();
+                        if (dropTargetItemId !== item.id) setDropTargetItemId(item.id);
+                      }}
+                      onDragLeave={() => {
+                        if (dropTargetItemId === item.id) setDropTargetItemId(null);
+                      }}
+                      onDrop={(e) => handleDropOnRow(e, item, idx)}
+                      onDragEnd={() => {
+                        setDraggedId(null);
+                        setDropTargetItemId(null);
+                        setDropTargetFolderId(null);
+                      }}
+                      className={cn(
+                        'group relative flex items-center gap-3 rounded-xl border border-border/75 bg-background/60 p-3 transition-all hover:border-primary/45 hover:bg-background/90',
+                        isDragging && 'opacity-45',
+                        isDropTarget && 'ring-2 ring-primary',
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isFolder) {
+                            setSelectedFolderId(item.id);
+                            setExpandedIds((prev) => new Set(prev).add(item.id));
+                          } else if (item.url) {
+                            openUrlsInTabs([item.url]);
+                          }
+                        }}
+                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
+                      >
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-secondary/75">
+                          {isFolder ? (
+                            <Folder className="h-4 w-4 text-primary" />
+                          ) : (
+                            <img
+                              src={getFaviconUrl(item.url ?? '', 24)}
+                              alt=""
+                              className="h-4.5 w-4.5 rounded-xs object-contain"
+                            />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs font-semibold text-foreground/95">
+                            {item.title || (isFolder ? 'Untitled' : item.url)}
+                          </div>
+                          <div className="truncate font-mono text-[10px] text-muted-foreground">
+                            {isFolder
+                              ? `${item.children?.length ?? 0} ${lang === 'zh-CN' ? '项' : 'items'}`
+                              : extractHostname(item.url ?? '')}
+                          </div>
+                        </div>
+                      </button>
+
+                      <div className="absolute right-1.5 top-1.5 flex gap-0.5 rounded-lg bg-popover/90 p-0.5 opacity-0 shadow-xs transition-opacity group-hover:opacity-100">
+                        {!isFolder && item.url && (
+                          <button
+                            type="button"
+                            onClick={() => handlePinToQuickLinks(item)}
+                            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-primary cursor-pointer"
+                            title={lang === 'zh-CN' ? '固定到起始页' : 'Pin'}
+                          >
+                            <Pin className="h-3 w-3" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openEditNode(item)}
+                          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+                          title={lang === 'zh-CN' ? '修改' : 'Edit'}
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(item)}
+                          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-destructive cursor-pointer"
+                          title={lang === 'zh-CN' ? '删除' : 'Delete'}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </Card>
         </div>
       </div>
 
-      {/* Create / Edit Bookmark or Folder Dialog */}
+      {/* Create / Edit Dialog */}
       <Dialog open={dialogMode !== null} onOpenChange={(o) => !o && setDialogMode(null)}>
         <DialogContent>
           <DialogHeader>

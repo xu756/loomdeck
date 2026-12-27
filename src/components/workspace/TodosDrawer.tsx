@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { Archive, CheckSquare, ChevronDown, ChevronRight, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import {
+  Archive,
+  CheckSquare,
+  ChevronDown,
+  ChevronRight,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -7,7 +16,14 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { useSaveTodosMutation, useThemeSettingsQuery, useTodosQuery } from '@/hooks/use-harbor-data';
 import { DEFAULT_THEME_SETTINGS } from '@/lib/chrome-adapter';
@@ -100,16 +116,22 @@ export function TodosDrawer() {
 
   return (
     <Sheet>
-      <SheetTrigger asChild>
-        <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground hover:text-foreground">
-          <CheckSquare className="h-4 w-4" />
-          <span className="hidden sm:inline">{t(lang, 'todosTitle')}</span>
-          {pendingCount > 0 && (
-            <Badge variant="secondary" className="h-4.5 min-w-4.5 justify-center px-1.5 text-[10px]">
-              {pendingCount}
-            </Badge>
-          )}
-        </Button>
+      <SheetTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1.5 rounded-full px-2.5 text-muted-foreground hover:text-foreground"
+          />
+        }
+      >
+        <CheckSquare className="h-4 w-4" />
+        <span className="hidden sm:inline">{t(lang, 'todosTitle')}</span>
+        {pendingCount > 0 && (
+          <Badge variant="default" className="h-4.5 min-w-4.5 justify-center px-1.5 text-[10px]">
+            {pendingCount}
+          </Badge>
+        )}
       </SheetTrigger>
       <SheetContent className="gap-4">
         <SheetHeader>
@@ -152,7 +174,7 @@ export function TodosDrawer() {
         </form>
 
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -171,7 +193,7 @@ export function TodosDrawer() {
               activeTodos.map((item) => (
                 <div
                   key={item.id}
-                  className="group flex items-start gap-2.5 rounded-lg border border-transparent px-2.5 py-2 transition-colors hover:border-border/80 hover:bg-muted/40"
+                  className="group flex items-start gap-2.5 rounded-xl border border-transparent px-2.5 py-2 transition-colors hover:border-border/80 hover:bg-muted/45"
                 >
                   <Checkbox
                     checked={item.done}
@@ -250,7 +272,7 @@ export function TodosDrawer() {
                   {archivedTodos.map((item) => (
                     <div
                       key={item.id}
-                      className="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-muted/40"
+                      className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-muted/40"
                     >
                       <span className="truncate line-through">{item.title}</span>
                       <div className="flex shrink-0 items-center gap-1">

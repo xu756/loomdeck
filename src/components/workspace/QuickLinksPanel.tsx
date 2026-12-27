@@ -115,7 +115,6 @@ export function QuickLinksPanel() {
 
   return (
     <section aria-label={t(lang, 'quickLinksTitle')} className="space-y-3">
-      {/* Explicit CSS grid tracks for predictable drag-and-drop across rows */}
       <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
         {links.map((link) => {
           const initial = (link.title || extractHostname(link.url)).charAt(0).toUpperCase();
@@ -128,17 +127,17 @@ export function QuickLinksPanel() {
               onDrop={() => handleDropOn(link.id)}
               onDragEnd={() => setDragId(null)}
               className={cn(
-                'paper-surface group relative flex flex-col items-center justify-center gap-2 rounded-2xl border border-border/75 px-3 py-4 text-center transition-all hover:-translate-y-0.5 hover:border-primary/45',
-                dragId === link.id && 'opacity-50 scale-95',
+                'deck-tile group relative flex flex-col items-center justify-center gap-2 rounded-2xl border border-border/75 px-3 py-4 text-center hover:border-primary/45',
+                dragId === link.id && 'opacity-45 scale-95',
               )}
             >
               <a
                 href={link.url}
-                className="flex w-full flex-col items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex w-full flex-col items-center gap-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div
-                  className="flex items-center justify-center rounded-xl border border-border/50 bg-secondary/80 text-foreground/90 shadow-2xs"
-                  style={{ width: theme.iconSize * 0.85, height: theme.iconSize * 0.85 }}
+                  className="flex items-center justify-center rounded-[14px] border border-border/60 bg-gradient-to-b from-background/95 to-secondary/70 text-foreground/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_2px_6px_rgba(20,16,12,0.06)] transition-transform duration-150 group-hover:scale-105"
+                  style={{ width: theme.iconSize * 0.88, height: theme.iconSize * 0.88 }}
                 >
                   {link.iconType === 'emoji' ? (
                     <span className="text-lg leading-none">{link.iconValue || '🔖'}</span>
@@ -146,7 +145,7 @@ export function QuickLinksPanel() {
                     <img
                       src={getFaviconUrl(link.url, 32)}
                       alt=""
-                      className="h-5 w-5 rounded-sm object-contain"
+                      className="h-5 w-5 rounded-xs object-contain"
                       onError={(e) => {
                         const el = e.currentTarget;
                         el.style.display = 'none';
@@ -162,12 +161,17 @@ export function QuickLinksPanel() {
                     </span>
                   )}
                 </div>
-                <span className="w-full truncate text-xs font-medium text-foreground/90">
-                  {link.title}
-                </span>
+                <div className="w-full space-y-0.5">
+                  <div className="truncate text-xs font-medium text-foreground/95">
+                    {link.title}
+                  </div>
+                  <div className="truncate font-mono text-[10px] text-muted-foreground/75">
+                    {extractHostname(link.url)}
+                  </div>
+                </div>
               </a>
 
-              <div className="absolute right-1.5 top-1.5 flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+              <div className="absolute right-1.5 top-1.5 flex gap-0.5 rounded-lg bg-popover/90 p-0.5 opacity-0 shadow-xs backdrop-blur-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                 <button
                   type="button"
                   onClick={(e) => {
@@ -199,15 +203,20 @@ export function QuickLinksPanel() {
         <button
           type="button"
           onClick={openCreateDialog}
-          className="paper-surface flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border/85 px-3 py-4 text-center text-muted-foreground transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="deck-tile flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border/85 px-3 py-4 text-center text-muted-foreground hover:border-primary/50 hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <div
-            className="flex items-center justify-center rounded-xl bg-secondary/50"
-            style={{ width: theme.iconSize * 0.85, height: theme.iconSize * 0.85 }}
+            className="flex items-center justify-center rounded-[14px] border border-dashed border-border/80 bg-secondary/45"
+            style={{ width: theme.iconSize * 0.88, height: theme.iconSize * 0.88 }}
           >
             <Plus className="h-4 w-4" />
           </div>
-          <span className="text-xs font-medium">{t(lang, 'addQuickLink')}</span>
+          <div className="space-y-0.5">
+            <div className="text-xs font-medium">{t(lang, 'addQuickLink')}</div>
+            <div className="text-[10px] opacity-65">
+              {lang === 'zh-CN' ? '网址或标签页' : 'URL or tab'}
+            </div>
+          </div>
         </button>
       </div>
 
@@ -311,7 +320,7 @@ export function QuickLinksPanel() {
                         key={tab.id}
                         type="button"
                         onClick={() => handleQuickAddTab(tab.title, tab.url)}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-accent cursor-pointer"
+                        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs hover:bg-accent cursor-pointer"
                       >
                         <img
                           src={tab.favIconUrl || getFaviconUrl(tab.url, 24)}

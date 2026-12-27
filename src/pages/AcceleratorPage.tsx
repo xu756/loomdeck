@@ -38,7 +38,7 @@ import {
   parseGitHubResource,
 } from '@/lib/gh-proxy';
 import { t } from '@/lib/i18n';
-import { copyToClipboard } from '@/lib/utils';
+import { cn, copyToClipboard } from '@/lib/utils';
 import type { DockerOutputMode, GitHubOutputMode, PrivateTokenMode } from '@/types';
 
 const CATEGORY_LABELS: Record<string, { zh: string; en: string }> = {
@@ -96,7 +96,7 @@ export function AcceleratorPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-7 sm:px-6">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="font-editorial text-4xl font-normal tracking-tight text-foreground">
@@ -108,10 +108,8 @@ export function AcceleratorPage() {
           <Badge variant={config.enabled ? 'success' : 'outline'}>
             {config.enabled ? t(lang, 'proxyActive') : t(lang, 'proxyPaused')}
           </Badge>
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/settings">
-              {lang === 'zh-CN' ? '配置节点与 Token' : 'Configure nodes & PAT'}
-            </Link>
+          <Button variant="outline" size="sm" render={<Link to="/settings" />}>
+            {lang === 'zh-CN' ? '配置节点与 Token' : 'Configure nodes & PAT'}
           </Button>
         </div>
       </div>
@@ -128,7 +126,7 @@ export function AcceleratorPage() {
           </TabsTrigger>
         </TabsList>
 
-        {/* ─── GitHub Resource Accelerator ─────────────────────────────── */}
+        {/* GitHub Resource Accelerator */}
         <TabsContent value="github" className="space-y-5">
           <Card>
             <CardHeader className="pb-3">
@@ -155,15 +153,15 @@ export function AcceleratorPage() {
             </CardHeader>
 
             <CardContent className="space-y-4">
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <Input
                   value={ghInput}
                   onChange={(e) => setGhInput(e.target.value)}
                   placeholder={t(lang, 'githubInputPlaceholder')}
-                  className="h-10 font-mono text-xs"
+                  className="h-11 font-mono text-xs"
                 />
                 <div className="flex flex-wrap gap-1.5">
-                  <span className="text-[11px] text-muted-foreground self-center mr-1">
+                  <span className="self-center mr-1 text-[11px] text-muted-foreground">
                     {lang === 'zh-CN' ? '快捷示例：' : 'Examples:'}
                   </span>
                   {GITHUB_QUICK_EXAMPLES.map((ex) => (
@@ -174,7 +172,7 @@ export function AcceleratorPage() {
                         setGhInput(ex.url);
                         setGhMode(ex.suggestedMode);
                       }}
-                      className="rounded-full border border-border bg-background/70 px-2.5 py-0.5 text-[11px] text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors cursor-pointer"
+                      className="rounded-full border border-border/80 bg-background/70 px-2.5 py-0.5 text-[11px] text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors cursor-pointer"
                     >
                       {lang === 'zh-CN' ? ex.label : ex.labelEn}
                     </button>
@@ -182,7 +180,7 @@ export function AcceleratorPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/75 bg-muted/35 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/75 bg-muted/40 p-3">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(
                     [
@@ -250,7 +248,7 @@ export function AcceleratorPage() {
               </div>
 
               {!config.githubToken && (
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-secondary/40 px-3.5 py-2.5 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1.5">
                     <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-primary" />
                     <span>{t(lang, 'tokenNotConfigured')}</span>
@@ -261,9 +259,9 @@ export function AcceleratorPage() {
                 </div>
               )}
 
-              {/* All 4+ Proxy Nodes Output */}
+              {/* 2-Column Mirror Grid */}
               {parsedGh.valid ? (
-                <div className="space-y-2.5">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {nodes.map((node) => {
                     const cmd = buildGitHubCommand({
                       domain: node.host,
@@ -278,27 +276,27 @@ export function AcceleratorPage() {
                     return (
                       <div
                         key={node.host}
-                        className="rounded-lg border border-border/80 bg-background/70 p-3.5 space-y-2 transition-colors hover:border-primary/40"
+                        className={cn(
+                          'flex flex-col justify-between gap-2.5 rounded-xl border bg-background/75 p-3.5 transition-all hover:border-primary/45',
+                          isDefault ? 'border-primary/60 ring-1 ring-primary/20' : 'border-border/80',
+                        )}
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-semibold text-foreground">
-                              {node.host}
-                            </span>
-                            <span className="text-xs text-muted-foreground">{node.label}</span>
-                            {node.badge && <Badge variant="default">{node.badge}</Badge>}
-                            {isDefault && (
-                              <Badge variant="success">
-                                {lang === 'zh-CN' ? '当前默认' : 'Active'}
-                              </Badge>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1.5">
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-mono text-xs font-semibold text-foreground truncate">
+                                {node.host}
+                              </span>
+                              {node.badge && <Badge variant="default">{node.badge}</Badge>}
+                              {isDefault && (
+                                <Badge variant="success">
+                                  {lang === 'zh-CN' ? '默认' : 'Active'}
+                                </Badge>
+                              )}
+                            </div>
                             {!isDefault && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-7 px-2 text-[11px] text-muted-foreground"
+                              <button
+                                type="button"
                                 onClick={() => {
                                   updateConfig.mutate({ ...config, activeDomain: node.host });
                                   toast.success(
@@ -307,10 +305,23 @@ export function AcceleratorPage() {
                                       : `Active mirror switched to ${node.host}`,
                                   );
                                 }}
+                                className="text-[11px] text-muted-foreground hover:text-primary cursor-pointer"
                               >
                                 {lang === 'zh-CN' ? '设为默认' : 'Set default'}
-                              </Button>
+                              </button>
                             )}
+                          </div>
+
+                          <code className="block break-all rounded-lg bg-muted/65 px-2.5 py-2 font-mono text-[11.5px] leading-relaxed text-foreground/90">
+                            {cmd}
+                          </code>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <span className="truncate text-[11px] text-muted-foreground">
+                            {node.label}
+                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <Button
                               variant="outline"
                               size="sm"
@@ -332,30 +343,25 @@ export function AcceleratorPage() {
                                 onClick={() => openUrlsInTabs([cmd])}
                               >
                                 <ExternalLink className="h-3.5 w-3.5" />
-                                <span>{t(lang, 'open')}</span>
                               </Button>
                             )}
                           </div>
                         </div>
-                        <code className="block break-all rounded-md bg-muted/55 px-2.5 py-2 font-mono text-xs text-foreground/90">
-                          {cmd}
-                        </code>
-                        <p className="text-[11px] text-muted-foreground">{node.description}</p>
                       </div>
                     );
                   })}
                 </div>
               ) : (
-                <div className="rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
                   {lang === 'zh-CN'
                     ? '请输入合法的 GitHub 资源链接（如 github.com、raw.githubusercontent.com、gist.github.com、api.github.com 等）。'
-                    : 'Enter a valid GitHub resource URL (github.com, raw.githubusercontent.com, gist.github.com, api.github.com, etc.).'}
+                    : 'Enter a valid GitHub resource URL.'}
                 </div>
               )}
             </CardContent>
           </Card>
 
-          {/* Git Global insteadOf Configuration Card */}
+          {/* Git Global insteadOf Card */}
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2">
@@ -386,7 +392,7 @@ export function AcceleratorPage() {
                     <span>{t(lang, 'copy')}</span>
                   </Button>
                 </div>
-                <code className="block overflow-x-auto rounded-md bg-muted/65 px-3 py-2 font-mono text-xs">
+                <code className="block overflow-x-auto rounded-lg bg-muted/65 px-3 py-2 font-mono text-xs">
                   {gitGlobalCmds.enable}
                 </code>
               </div>
@@ -408,7 +414,7 @@ export function AcceleratorPage() {
                     <span>{t(lang, 'copy')}</span>
                   </Button>
                 </div>
-                <code className="block overflow-x-auto rounded-md bg-muted/65 px-3 py-2 font-mono text-xs">
+                <code className="block overflow-x-auto rounded-lg bg-muted/65 px-3 py-2 font-mono text-xs">
                   {gitGlobalCmds.disable}
                 </code>
               </div>
@@ -416,7 +422,7 @@ export function AcceleratorPage() {
           </Card>
         </TabsContent>
 
-        {/* ─── Docker Registry Accelerator ─────────────────────────────── */}
+        {/* Docker Registry Accelerator */}
         <TabsContent value="docker" className="space-y-5">
           <Card>
             <CardHeader className="pb-3">
@@ -426,21 +432,21 @@ export function AcceleratorPage() {
               </CardTitle>
               <CardDescription>
                 {lang === 'zh-CN'
-                  ? '支持 Docker Hub、GHCR、GCR、registry.k8s.io、Quay、MCR、NVCR、ECR Public 等主流注册表，基于前缀代理免改 daemon.json。'
+                  ? '支持 Docker Hub、GHCR、GCR、registry.k8s.io、Quay、MCR、NVCR、ECR Public 等主流注册表。'
                   : 'Prefix proxy for Docker Hub, GHCR, GCR, registry.k8s.io, Quay, MCR, NVCR & ECR Public.'}
               </CardDescription>
             </CardHeader>
 
             <CardContent className="space-y-4">
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <Input
                   value={dockerInput}
                   onChange={(e) => setDockerInput(e.target.value)}
                   placeholder={t(lang, 'dockerInputPlaceholder')}
-                  className="h-10 font-mono text-xs"
+                  className="h-11 font-mono text-xs"
                 />
                 <div className="flex flex-wrap gap-1.5">
-                  <span className="text-[11px] text-muted-foreground self-center mr-1">
+                  <span className="self-center mr-1 text-[11px] text-muted-foreground">
                     {lang === 'zh-CN' ? '常用镜像：' : 'Examples:'}
                   </span>
                   {DOCKER_QUICK_EXAMPLES.map((img) => (
@@ -448,7 +454,7 @@ export function AcceleratorPage() {
                       key={img}
                       type="button"
                       onClick={() => setDockerInput(img)}
-                      className="rounded-full border border-border bg-background/70 px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors cursor-pointer"
+                      className="rounded-full border border-border/80 bg-background/70 px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors cursor-pointer"
                     >
                       {img}
                     </button>
@@ -456,7 +462,7 @@ export function AcceleratorPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-1.5 rounded-lg border border-border/75 bg-muted/35 p-3">
+              <div className="flex flex-wrap gap-1.5 rounded-xl border border-border/75 bg-muted/40 p-3">
                 {(
                   [
                     ['docker_pull', 'docker pull'],
@@ -480,7 +486,7 @@ export function AcceleratorPage() {
                 ))}
               </div>
 
-              <div className="space-y-2.5">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {nodes.map((node) => {
                   const cmd = buildDockerCommand(
                     node.host,
@@ -493,31 +499,33 @@ export function AcceleratorPage() {
                   return (
                     <div
                       key={node.host}
-                      className="rounded-lg border border-border/80 bg-background/70 p-3.5 space-y-2"
+                      className="flex flex-col justify-between gap-2.5 rounded-xl border border-border/80 bg-background/75 p-3.5"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-semibold">{node.host}</span>
-                          <span className="text-xs text-muted-foreground">{node.label}</span>
-                          {node.badge && <Badge variant="default">{node.badge}</Badge>}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-xs font-semibold">{node.host}</span>
+                            {node.badge && <Badge variant="default">{node.badge}</Badge>}
+                          </div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2.5 text-xs"
+                            onClick={() => handleCopy(cmd, key)}
+                          >
+                            {copiedId === key ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                            <span>{copiedId === key ? t(lang, 'copied') : t(lang, 'copy')}</span>
+                          </Button>
                         </div>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-7 px-2.5 text-xs"
-                          onClick={() => handleCopy(cmd, key)}
-                        >
-                          {copiedId === key ? (
-                            <Check className="h-3.5 w-3.5 text-emerald-600" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
-                          )}
-                          <span>{copiedId === key ? t(lang, 'copied') : t(lang, 'copy')}</span>
-                        </Button>
+                        <code className="block break-all rounded-lg bg-muted/65 px-2.5 py-2 font-mono text-[11.5px] text-foreground/90">
+                          {cmd}
+                        </code>
                       </div>
-                      <code className="block break-all rounded-md bg-muted/55 px-2.5 py-2 font-mono text-xs text-foreground/90">
-                        {cmd}
-                      </code>
+                      <span className="text-[11px] text-muted-foreground">{node.label}</span>
                     </div>
                   );
                 })}

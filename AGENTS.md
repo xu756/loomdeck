@@ -20,7 +20,7 @@ This file captures project-level design and implementation constraints for agent
 
 ## Frontend Architecture (v2)
 
-1. Built with **Vite + React 19 + TypeScript + Tailwind CSS v4 + shadcn/ui (Radix UI) + TanStack Query + TanStack Router**.
+1. Built with **Vite + React 19 + TypeScript + Tailwind CSS v4 + shadcn/ui (Base UI / `@base-ui/react`) + TanStack Query + TanStack Router**.
 2. Multi-target extension build via `scripts/build-extension.mjs`:
    - `index.html` (New Tab workspace) & `popup.html` (Toolbar popup)
    - `src/background/index.ts` → `dist/background.js` (MV3 service worker)

@@ -24,7 +24,7 @@ function RootLayout() {
   useApplyTheme(theme);
 
   return (
-    <TooltipProvider delayDuration={200}>
+    <TooltipProvider delay={200}>
       <div className="relative min-h-screen flex flex-col">
         <WallpaperBackdrop />
         <TopNav />

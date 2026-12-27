@@ -211,11 +211,13 @@ export function OpenTabsPanel() {
                       onClick={() => focusTab(tab.id, tab.windowId)}
                       className="flex min-w-0 flex-1 items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm cursor-pointer"
                     >
-                      <img
-                        src={tab.favIconUrl || getFaviconUrl(tab.url, 24)}
-                        alt=""
-                        className="h-4 w-4 shrink-0 rounded-xs object-contain"
-                      />
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border/55 bg-secondary/65">
+                        <img
+                          src={tab.favIconUrl || getFaviconUrl(tab.url, 24)}
+                          alt=""
+                          className="h-4 w-4 rounded-xs object-contain"
+                        />
+                      </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
                           <span className="truncate text-sm font-medium text-foreground/95">
