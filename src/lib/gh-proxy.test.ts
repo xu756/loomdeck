@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildBrowsingRedirectRules,
   buildDockerCommand,
   buildGitGlobalConfigCommands,
   buildGitHubCommand,
   buildProxyUrl,
+  buildRepoWebBoostUrl,
+  DEFAULT_ACCELERATOR_SETTINGS,
   extractTargetGitHubUrl,
   getAllProxyNodes,
   normalizeDockerImage,
   normalizeProxyHost,
   parseGitHubResource,
   PRESET_PROXY_NODES,
+  shouldAcceleratePageImageUrl,
   shouldInterceptDownloadUrl,
 } from './gh-proxy';
 
@@ -203,5 +207,47 @@ describe('Docker registry mirror accelerator', () => {
     expect(buildDockerCommand('gh-proxy.com', 'redis:alpine', 'compose')).toBe(
       'image: gh-proxy.com/docker/redis:alpine',
     );
+  });
+});
+
+describe('GitHub browsing acceleration helpers', () => {
+  it('identifies GitHub avatar, README raw, and opengraph images without looping', () => {
+    expect(shouldAcceleratePageImageUrl('https://avatars.githubusercontent.com/u/9919?v=4')).toBe(true);
+    expect(
+      shouldAcceleratePageImageUrl('https://raw.githubusercontent.com/xu756/tab-harbor/main/logo.png'),
+    ).toBe(true);
+    expect(
+      shouldAcceleratePageImageUrl('https://opengraph.githubassets.com/1/xu756/tab-harbor'),
+    ).toBe(true);
+    expect(
+      shouldAcceleratePageImageUrl('https://github.com/xu756/tab-harbor/blob/main/a.png?raw=true'),
+    ).toBe(true);
+    expect(shouldAcceleratePageImageUrl('https://github.com/xu756/tab-harbor')).toBe(false);
+    expect(
+      shouldAcceleratePageImageUrl('https://v4.gh-proxy.org/https://avatars.githubusercontent.com/u/1'),
+    ).toBe(false);
+  });
+
+  it('builds repo web-parser URL on gh-proxy.com and DNR main_frame redirect rules', () => {
+    expect(buildRepoWebBoostUrl('xu756', 'tab-harbor')).toBe(
+      'https://gh-proxy.com/https://github.com/xu756/tab-harbor',
+    );
+    expect(buildRepoWebBoostUrl('cli', 'cli', 'releases')).toBe(
+      'https://gh-proxy.com/https://github.com/cli/cli/releases',
+    );
+
+    const rules = buildBrowsingRedirectRules({
+      ...DEFAULT_ACCELERATOR_SETTINGS,
+      activeDomain: 'v6.gh-proxy.org',
+    });
+    expect(rules).toHaveLength(4);
+    expect(rules[0].regexSubstitution).toBe('https://v6.gh-proxy.org/https://raw.githubusercontent.com/\\1');
+
+    expect(
+      buildBrowsingRedirectRules({
+        ...DEFAULT_ACCELERATOR_SETTINGS,
+        accelerateRawNavigation: false,
+      }),
+    ).toEqual([]);
   });
 });

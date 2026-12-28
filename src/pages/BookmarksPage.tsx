@@ -372,7 +372,7 @@ export function BookmarksPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
-            <h1 className="font-editorial text-4xl font-normal tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">
               {t(lang, 'bookmarksTitle')}
             </h1>
             <Badge variant="secondary" className="font-mono text-[11px]">
@@ -442,15 +442,15 @@ export function BookmarksPage() {
               />
             </div>
 
-            <div className="glass-dock flex items-center rounded-xl border border-border/75 p-0.5">
+            <div className="flex items-center rounded-xl border border-border/70 bg-muted/60 p-0.5">
               <button
                 type="button"
                 onClick={() => setViewMode('list')}
                 aria-label="List view"
                 className={cn(
-                  'flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer',
+                  'flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer',
                   viewMode === 'list'
-                    ? 'bg-primary text-primary-foreground shadow-2xs'
+                    ? 'bg-card text-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -461,9 +461,9 @@ export function BookmarksPage() {
                 onClick={() => setViewMode('grid')}
                 aria-label="Grid view"
                 className={cn(
-                  'flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer',
+                  'flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer',
                   viewMode === 'grid'
-                    ? 'bg-primary text-primary-foreground shadow-2xs'
+                    ? 'bg-card text-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground',
                 )}
               >

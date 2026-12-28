@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "LoomDeck",
   "short_name": "LoomDeck",
-  "version": "2.1.0",
-  "description": "A serene start page for multi-engine search, quick links, browser bookmarks, open tab sessions, and GH-Proxy GitHub & Docker acceleration.",
+  "version": "2.2.0",
+  "description": "A serene start page for multi-engine search, quick links, browser bookmarks, open tab sessions, and GH-Proxy GitHub browsing, download & Docker acceleration.",
   "homepage_url": "https://github.com/xu756/tab-harbor",
   "permissions": [
     "tabs",
@@ -12,12 +12,17 @@
     "storage",
     "search",
     "favicon",
-    "downloads"
+    "downloads",
+    "declarativeNetRequest"
   ],
   "host_permissions": [
     "https://github.com/*",
     "https://gist.github.com/*",
     "https://raw.githubusercontent.com/*",
+    "https://raw.github.com/*",
+    "https://gist.githubusercontent.com/*",
+    "https://avatars.githubusercontent.com/*",
+    "https://opengraph.githubassets.com/*",
     "https://codeload.github.com/*",
     "https://objects.githubusercontent.com/*",
     "https://release-assets.githubusercontent.com/*",

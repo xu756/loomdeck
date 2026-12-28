@@ -57,7 +57,7 @@ const SheetTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <BaseDialog.Title
     ref={ref}
-    className={cn('font-editorial text-2xl font-normal tracking-tight', className)}
+    className={cn('text-lg font-semibold tracking-tight', className)}
     {...props}
   />
 ));

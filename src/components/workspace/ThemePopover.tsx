@@ -18,10 +18,10 @@ const THEME_OPTIONS: Array<{
   paper: string;
   accent: string;
 }> = [
-  { id: 'warm-paper', labelZh: '暖纸', labelEn: 'Warm Paper', paper: '#F4F0E8', accent: '#8F4F2A' },
-  { id: 'soft-sage', labelZh: '浅苔', labelEn: 'Soft Sage', paper: '#EEF3EC', accent: '#336348' },
-  { id: 'soft-clay', labelZh: '陶砂', labelEn: 'Soft Clay', paper: '#F5ECE7', accent: '#994938' },
-  { id: 'ink-dark', labelZh: '夜墨', labelEn: 'Ink Dark', paper: '#1D1B18', accent: '#D89E66' },
+  { id: 'clean-light', labelZh: '皓白', labelEn: 'Apple Clean', paper: '#F5F5F7', accent: '#0071E3' },
+  { id: 'gemini-mist', labelZh: '晨雾', labelEn: 'Gemini Mist', paper: '#F0F4F9', accent: '#1A73E8' },
+  { id: 'warm-paper', labelZh: '暖石', labelEn: 'Warm Stone', paper: '#F4F1EA', accent: '#332E29' },
+  { id: 'ink-dark', labelZh: '深空', labelEn: 'Dark Space', paper: '#131314', accent: '#8AB4F8' },
 ];
 
 export function ThemePopover() {
@@ -40,7 +40,7 @@ export function ThemePopover() {
             variant="ghost"
             size="icon"
             aria-label={settings.language === 'zh-CN' ? '外观与背景' : 'Appearance & wallpaper'}
-            className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
+            className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground"
           />
         }
       >
@@ -49,7 +49,7 @@ export function ThemePopover() {
       <PopoverContent align="end" className="w-80 space-y-4">
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <Label>{settings.language === 'zh-CN' ? '纸面主题' : 'Theme'}</Label>
+            <Label>{settings.language === 'zh-CN' ? '外观主题' : 'Appearance'}</Label>
             <div className="flex rounded-lg border border-border bg-muted/60 p-0.5 text-[11px]">
               <button
                 type="button"
@@ -111,7 +111,7 @@ export function ThemePopover() {
           <div className="flex items-center justify-between">
             <Label className="flex items-center gap-1.5">
               <Image className="h-3.5 w-3.5 text-muted-foreground" />
-              <span>{settings.language === 'zh-CN' ? '快速氛围背景' : 'Backdrop'}</span>
+              <span>{settings.language === 'zh-CN' ? '背景壁纸' : 'Backdrop'}</span>
             </Label>
             <Link to="/settings" className="text-[11px] font-medium text-primary hover:underline">
               {settings.language === 'zh-CN' ? '上传图片 →' : 'Upload →'}

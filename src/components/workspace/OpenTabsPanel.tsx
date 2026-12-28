@@ -81,7 +81,7 @@ export function OpenTabsPanel() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <h2 className="font-editorial text-2xl font-normal tracking-tight text-foreground">
+          <h2 className="text-2xl font-semibold tracking-tight text-foreground">
             {t(lang, 'openTabsTitle')}
           </h2>
           <Badge variant="secondary" className="font-mono text-[11px]">

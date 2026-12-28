@@ -121,7 +121,7 @@ export function TodosDrawer() {
           <Button
             variant="ghost"
             size="sm"
-            className="h-8 gap-1.5 rounded-full px-2.5 text-muted-foreground hover:text-foreground"
+            className="h-8 gap-1.5 rounded-lg px-2.5 text-muted-foreground hover:text-foreground"
           />
         }
       >

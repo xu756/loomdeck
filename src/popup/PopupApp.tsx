@@ -56,8 +56,8 @@ export function PopupApp() {
     <div className="w-[400px] bg-background text-foreground p-3.5 space-y-3">
       <header className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <LoomDeckLogo className="h-6 w-6" />
-          <span className="font-editorial text-lg">LoomDeck</span>
+          <LoomDeckLogo className="h-6 w-6 rounded-lg" />
+          <span className="text-sm font-semibold tracking-tight">LoomDeck</span>
           <Badge variant={accel.enabled ? 'success' : 'outline'} className="text-[10px]">
             {accel.enabled ? (lang === 'zh-CN' ? '加速开' : 'On') : (lang === 'zh-CN' ? '已暂停' : 'Off')}
           </Badge>
@@ -127,6 +127,32 @@ export function PopupApp() {
             </div>
 
             <Separator />
+
+            <div className="flex items-center justify-between">
+              <Label className="font-normal">
+                {lang === 'zh-CN' ? '浏览加速：头像与 README 图片' : 'Accelerate images & avatars'}
+              </Label>
+              <Switch
+                checked={accel.acceleratePageImages}
+                disabled={!accel.enabled}
+                onCheckedChange={(acceleratePageImages) =>
+                  updateAccel.mutate({ ...accel, acceleratePageImages })
+                }
+              />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <Label className="font-normal">
+                {lang === 'zh-CN' ? '浏览加速：Raw / Patch 页面直达' : 'Boost Raw / Patch visits'}
+              </Label>
+              <Switch
+                checked={accel.accelerateRawNavigation}
+                disabled={!accel.enabled}
+                onCheckedChange={(accelerateRawNavigation) =>
+                  updateAccel.mutate({ ...accel, accelerateRawNavigation })
+                }
+              />
+            </div>
 
             <div className="flex items-center justify-between">
               <Label className="font-normal">

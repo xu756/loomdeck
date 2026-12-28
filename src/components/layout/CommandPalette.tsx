@@ -79,14 +79,17 @@ export function CommandPalette() {
   return (
     <>
       <Button
-        variant="ghost"
+        variant="outline"
         size="sm"
         onClick={() => setOpen(true)}
-        className="hidden sm:inline-flex h-8 gap-1 rounded-full px-2.5 text-xs text-muted-foreground hover:text-foreground"
+        className="hidden lg:inline-flex h-8 gap-2 rounded-lg border-border/70 bg-card/65 px-2.5 text-xs font-normal text-muted-foreground hover:text-foreground"
         title="Command Palette (Ctrl/Cmd + K)"
       >
         <Command className="h-3.5 w-3.5" />
-        <span className="font-mono text-[11px]">⌘K</span>
+        <span>{lang === 'zh-CN' ? '搜索' : 'Search'}</span>
+        <kbd className="rounded border border-border/70 bg-muted/70 px-1.5 py-0.2 font-sans text-[10px] text-muted-foreground">
+          ⌘K
+        </kbd>
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>

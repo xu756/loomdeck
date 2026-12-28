@@ -4,6 +4,7 @@ import {
   createRoute,
   createRouter,
   Outlet,
+  useRouterState,
 } from '@tanstack/react-router';
 import { Toaster } from 'sonner';
 import { TopNav } from '@/components/layout/TopNav';
@@ -21,18 +22,19 @@ import { WorkspacePage } from '@/pages/WorkspacePage';
 function RootLayout() {
   useChromeLiveSync();
   const { data: theme } = useThemeSettingsQuery();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   useApplyTheme(theme);
 
   return (
     <TooltipProvider delay={200}>
-      <div className="relative min-h-screen flex flex-col">
+      <div className="relative flex min-h-screen flex-col">
         <WallpaperBackdrop />
         <TopNav />
-        <main className="flex-1 pb-12">
+        <main key={pathname} className="page-enter flex-1 pb-12">
           <Outlet />
         </main>
-        <footer className="border-t border-border/45 py-4 text-center text-xs text-muted-foreground/85">
-          <span>LoomDeck · Local-first Start Page, Bookmarks &amp; GH-Proxy</span>
+        <footer className="py-5 text-center text-[11px] text-muted-foreground/75">
+          <span>LoomDeck · Local-first Start Workspace</span>
         </footer>
         <Toaster position="bottom-right" richColors />
       </div>

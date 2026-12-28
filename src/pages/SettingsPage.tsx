@@ -192,7 +192,7 @@ export function SettingsPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
       <div className="space-y-1">
-        <h1 className="font-editorial text-4xl font-normal tracking-tight">
+        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">
           {lang === 'zh-CN' ? '偏好与系统设置' : 'Preferences & Settings'}
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -432,10 +432,10 @@ export function SettingsPage() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="warm-paper">Warm Paper（暖纸）</SelectItem>
-                        <SelectItem value="soft-sage">Soft Sage（浅苔）</SelectItem>
-                        <SelectItem value="soft-clay">Soft Clay（陶砂）</SelectItem>
-                        <SelectItem value="ink-dark">Ink Dark（夜墨）</SelectItem>
+                        <SelectItem value="clean-light">Apple 皓白（Clean Light）</SelectItem>
+                        <SelectItem value="gemini-mist">Gemini 晨雾（Mist）</SelectItem>
+                        <SelectItem value="warm-paper">暖石（Warm Stone）</SelectItem>
+                        <SelectItem value="ink-dark">深空（Dark Space）</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -643,6 +643,48 @@ export function SettingsPage() {
                 <Separator />
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="flex items-start justify-between gap-3 rounded-xl border border-border/75 p-3.5">
+                    <div className="space-y-0.5">
+                      <Label htmlFor="page-images-switch">
+                        {lang === 'zh-CN' ? '浏览加速：头像与 README 图片' : 'Accelerate GitHub images & avatars'}
+                      </Label>
+                      <p className="text-[11px] text-muted-foreground">
+                        {lang === 'zh-CN'
+                          ? '后台缓存并代理加载头像、README 图片与封面图（防裂图、兼容私有库）'
+                          : 'Proxy-cache avatars, README images & repo previews safely'}
+                      </p>
+                    </div>
+                    <Switch
+                      id="page-images-switch"
+                      checked={accel.acceleratePageImages}
+                      disabled={!accel.enabled}
+                      onCheckedChange={(acceleratePageImages) =>
+                        patchAccel({ acceleratePageImages })
+                      }
+                    />
+                  </div>
+
+                  <div className="flex items-start justify-between gap-3 rounded-xl border border-border/75 p-3.5">
+                    <div className="space-y-0.5">
+                      <Label htmlFor="raw-nav-switch">
+                        {lang === 'zh-CN' ? '浏览加速：Raw / Gist / Patch 直达' : 'Auto-boost Raw / Gist / Patch pages'}
+                      </Label>
+                      <p className="text-[11px] text-muted-foreground">
+                        {lang === 'zh-CN'
+                          ? '浏览器访问 raw.githubusercontent.com 或 .patch/.diff 时自动走代理'
+                          : 'Redirect direct Raw, Gist Raw & patch/diff visits via mirror'}
+                      </p>
+                    </div>
+                    <Switch
+                      id="raw-nav-switch"
+                      checked={accel.accelerateRawNavigation}
+                      disabled={!accel.enabled}
+                      onCheckedChange={(accelerateRawNavigation) =>
+                        patchAccel({ accelerateRawNavigation })
+                      }
+                    />
+                  </div>
+
                   <div className="flex items-start justify-between gap-3 rounded-xl border border-border/75 p-3.5">
                     <div className="space-y-0.5">
                       <Label htmlFor="auto-intercept-switch">

@@ -1,4 +1,4 @@
-export type ThemeId = 'warm-paper' | 'soft-sage' | 'soft-clay' | 'ink-dark';
+export type ThemeId = 'clean-light' | 'gemini-mist' | 'warm-paper' | 'ink-dark';
 export type LanguageId = 'zh-CN' | 'en';
 
 export type WallpaperPresetId =
@@ -57,6 +57,8 @@ export interface AcceleratorSettings {
   customDomains: string[];
   autoInterceptDownloads: boolean;
   gitCloneEnabled: boolean;
+  acceleratePageImages: boolean;
+  accelerateRawNavigation: boolean;
   githubToken: string;
   privateRepoEnabled: boolean;
   autoDetectPrivateRepo: boolean;

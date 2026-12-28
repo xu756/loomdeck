@@ -87,7 +87,7 @@ export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
     <div className={embedded ? 'space-y-6' : 'mx-auto max-w-4xl space-y-6 px-4 py-7 sm:px-6'}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="font-editorial text-4xl font-normal tracking-tight">
+          <h1 className="text-2xl font-semibold tracking-tight">
             {t(lang, 'sessionsTitle')}
           </h1>
           <p className="text-sm text-muted-foreground">

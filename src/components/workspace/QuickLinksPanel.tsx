@@ -41,6 +41,7 @@ export function QuickLinksPanel() {
 
   const lang = theme.language;
   const openWebTabs = (tabsData?.tabs ?? []).filter((tab) => !isInternalExtensionUrl(tab.url));
+  const tilePx = Math.max(48, Math.min(64, theme.iconSize + 8));
 
   const openCreateDialog = () => {
     setEditingLink(null);
@@ -114,8 +115,9 @@ export function QuickLinksPanel() {
   };
 
   return (
-    <section aria-label={t(lang, 'quickLinksTitle')} className="space-y-3">
-      <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
+    <section aria-label={t(lang, 'quickLinksTitle')} className="mx-auto w-full max-w-2xl">
+      {/* Apple Safari Favorites–style squircle icon grid */}
+      <div className="grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-5 md:grid-cols-6">
         {links.map((link) => {
           const initial = (link.title || extractHostname(link.url)).charAt(0).toUpperCase();
           return (
@@ -127,25 +129,26 @@ export function QuickLinksPanel() {
               onDrop={() => handleDropOn(link.id)}
               onDragEnd={() => setDragId(null)}
               className={cn(
-                'deck-tile group relative flex flex-col items-center justify-center gap-2 rounded-2xl border border-border/75 px-3 py-4 text-center hover:border-primary/45',
-                dragId === link.id && 'opacity-45 scale-95',
+                'group relative flex flex-col items-center gap-2 text-center transition-opacity',
+                dragId === link.id && 'opacity-40 scale-95',
               )}
             >
               <a
                 href={link.url}
-                className="flex w-full flex-col items-center gap-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                title={`${link.title} · ${extractHostname(link.url)}`}
+                className="flex w-full flex-col items-center gap-2 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div
-                  className="flex items-center justify-center rounded-[14px] border border-border/60 bg-gradient-to-b from-background/95 to-secondary/70 text-foreground/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_2px_6px_rgba(20,16,12,0.06)] transition-transform duration-150 group-hover:scale-105"
-                  style={{ width: theme.iconSize * 0.88, height: theme.iconSize * 0.88 }}
+                  className="apple-icon-tile flex items-center justify-center rounded-[18px] border border-border/70 text-foreground"
+                  style={{ width: tilePx, height: tilePx }}
                 >
                   {link.iconType === 'emoji' ? (
-                    <span className="text-lg leading-none">{link.iconValue || '🔖'}</span>
+                    <span className="text-2xl leading-none">{link.iconValue || '🔖'}</span>
                   ) : (
                     <img
-                      src={getFaviconUrl(link.url, 32)}
+                      src={getFaviconUrl(link.url, 64)}
                       alt=""
-                      className="h-5 w-5 rounded-xs object-contain"
+                      className="h-6 w-6 rounded-sm object-contain"
                       onError={(e) => {
                         const el = e.currentTarget;
                         el.style.display = 'none';
@@ -156,22 +159,17 @@ export function QuickLinksPanel() {
                     />
                   )}
                   {link.iconType !== 'emoji' && (
-                    <span className="hidden text-xs font-semibold text-muted-foreground">
+                    <span className="hidden text-sm font-semibold text-muted-foreground">
                       {initial}
                     </span>
                   )}
                 </div>
-                <div className="w-full space-y-0.5">
-                  <div className="truncate text-xs font-medium text-foreground/95">
-                    {link.title}
-                  </div>
-                  <div className="truncate font-mono text-[10px] text-muted-foreground/75">
-                    {extractHostname(link.url)}
-                  </div>
-                </div>
+                <span className="shortcut-caption w-full truncate px-1 text-xs font-medium text-foreground/85 transition-colors group-hover:text-foreground">
+                  {link.title}
+                </span>
               </a>
 
-              <div className="absolute right-1.5 top-1.5 flex gap-0.5 rounded-lg bg-popover/90 p-0.5 opacity-0 shadow-xs backdrop-blur-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+              <div className="absolute -right-1 -top-1 flex gap-0.5 rounded-full border border-border/70 bg-popover/95 p-0.5 opacity-0 shadow-sm backdrop-blur-md transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
                 <button
                   type="button"
                   onClick={(e) => {
@@ -179,9 +177,9 @@ export function QuickLinksPanel() {
                     openEditDialog(link);
                   }}
                   aria-label="Edit link"
-                  className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+                  className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
                 >
-                  <Pencil className="h-3 w-3" />
+                  <Pencil className="h-2.5 w-2.5" />
                 </button>
                 <button
                   type="button"
@@ -190,33 +188,30 @@ export function QuickLinksPanel() {
                     handleDelete(link.id);
                   }}
                   aria-label="Remove link"
-                  className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-destructive cursor-pointer"
+                  className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-destructive cursor-pointer"
                 >
-                  <Trash2 className="h-3 w-3" />
+                  <Trash2 className="h-2.5 w-2.5" />
                 </button>
               </div>
             </div>
           );
         })}
 
-        {/* Quiet inline Add Quick Link tile */}
+        {/* Minimal Add Shortcut Squircle */}
         <button
           type="button"
           onClick={openCreateDialog}
-          className="deck-tile flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border/85 px-3 py-4 text-center text-muted-foreground hover:border-primary/50 hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group flex flex-col items-center gap-2 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-2xl cursor-pointer"
         >
           <div
-            className="flex items-center justify-center rounded-[14px] border border-dashed border-border/80 bg-secondary/45"
-            style={{ width: theme.iconSize * 0.88, height: theme.iconSize * 0.88 }}
+            className="apple-icon-tile flex items-center justify-center rounded-[18px] border border-dashed border-border/90 text-muted-foreground group-hover:border-primary/50 group-hover:text-primary"
+            style={{ width: tilePx, height: tilePx }}
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-5 w-5" />
           </div>
-          <div className="space-y-0.5">
-            <div className="text-xs font-medium">{t(lang, 'addQuickLink')}</div>
-            <div className="text-[10px] opacity-65">
-              {lang === 'zh-CN' ? '网址或标签页' : 'URL or tab'}
-            </div>
-          </div>
+          <span className="shortcut-caption w-full truncate px-1 text-xs font-medium text-muted-foreground group-hover:text-foreground">
+            {lang === 'zh-CN' ? '添加' : 'Add'}
+          </span>
         </button>
       </div>
 

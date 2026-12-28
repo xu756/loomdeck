@@ -2,9 +2,11 @@ import { STORAGE_KEYS } from '@/lib/chrome-adapter';
 import {
   buildGitHubCommand,
   buildProxyUrl,
+  buildRepoWebBoostUrl,
   DEFAULT_ACCELERATOR_SETTINGS,
   getAllProxyNodes,
   parseGitHubResource,
+  shouldAcceleratePageImageUrl,
   shouldInterceptDownloadUrl,
 } from '@/lib/gh-proxy';
 import type { AcceleratorSettings } from '@/types';
@@ -14,6 +16,7 @@ const INJECTED_CLASS = 'th-gh-injected';
 
 let currentSettings: AcceleratorSettings = { ...DEFAULT_ACCELERATOR_SETTINGS };
 let observerTimer: number | null = null;
+const processedImages = new WeakSet<HTMLImageElement>();
 
 function ensureStyles() {
   if (document.getElementById(STYLE_ID)) return;
@@ -27,9 +30,9 @@ function ensureStyles() {
       margin-left: 6px;
       padding: 2px 8px;
       border-radius: 6px;
-      border: 1px solid rgba(142, 82, 45, 0.35);
-      background: rgba(142, 82, 45, 0.08);
-      color: #8e522d !important;
+      border: 1px solid rgba(26, 115, 232, 0.32);
+      background: rgba(26, 115, 232, 0.08);
+      color: #1a73e8 !important;
       font-size: 12px;
       font-weight: 500;
       line-height: 18px;
@@ -40,8 +43,8 @@ function ensureStyles() {
       transition: background-color 0.15s ease, border-color 0.15s ease;
     }
     .th-gh-btn:hover {
-      background: rgba(142, 82, 45, 0.16);
-      border-color: rgba(142, 82, 45, 0.55);
+      background: rgba(26, 115, 232, 0.15);
+      border-color: rgba(26, 115, 232, 0.52);
     }
     .th-gh-btn-subtle {
       border-color: rgba(127, 127, 127, 0.28);
@@ -53,13 +56,33 @@ function ensureStyles() {
       opacity: 1;
       background: rgba(127, 127, 127, 0.12);
     }
+    .th-gh-header-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(26, 115, 232, 0.32);
+      background: rgba(26, 115, 232, 0.08);
+      color: #1a73e8 !important;
+      font-size: 12px;
+      font-weight: 500;
+      text-decoration: none !important;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .th-gh-header-pill:hover {
+      background: rgba(26, 115, 232, 0.16);
+      border-color: rgba(26, 115, 232, 0.5);
+    }
     .th-gh-clone-box {
       margin-top: 10px;
       padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid rgba(142, 82, 45, 0.32);
-      background: rgba(142, 82, 45, 0.06);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      border-radius: 10px;
+      border: 1px solid rgba(26, 115, 232, 0.28);
+      background: rgba(26, 115, 232, 0.05);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
     }
     .th-gh-clone-head {
       display: flex;
@@ -82,7 +105,7 @@ function ensureStyles() {
       padding: 0 8px;
       border-radius: 6px;
       border: 1px solid rgba(127, 127, 127, 0.35);
-      background: rgba(255, 255, 255, 0.75);
+      background: rgba(255, 255, 255, 0.8);
       color: #1f2328;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 11.5px;
@@ -113,15 +136,17 @@ function ensureStyles() {
       user-select: none;
     }
     [data-color-mode="dark"] .th-gh-btn,
-    [data-dark-theme="dark"] .th-gh-btn {
-      border-color: rgba(207, 150, 95, 0.4);
-      background: rgba(207, 150, 95, 0.14);
-      color: #e6b888 !important;
+    [data-dark-theme="dark"] .th-gh-btn,
+    [data-color-mode="dark"] .th-gh-header-pill,
+    [data-dark-theme="dark"] .th-gh-header-pill {
+      border-color: rgba(138, 180, 248, 0.38);
+      background: rgba(138, 180, 248, 0.14);
+      color: #8ab4f8 !important;
     }
     [data-color-mode="dark"] .th-gh-clone-box,
     [data-dark-theme="dark"] .th-gh-clone-box {
-      border-color: rgba(207, 150, 95, 0.35);
-      background: rgba(207, 150, 95, 0.08);
+      border-color: rgba(138, 180, 248, 0.32);
+      background: rgba(138, 180, 248, 0.08);
     }
     [data-color-mode="dark"] .th-gh-clone-input,
     [data-dark-theme="dark"] .th-gh-clone-input {
@@ -202,7 +227,122 @@ function buildDownloadHref(rawUrl: string): string {
   });
 }
 
-function createBoostActionGroup(originalUrl: string, label = '⚡ 加速'): HTMLElement {
+// ─── 1. CSP-Safe Page Image & Avatar Acceleration ────────────────────────────
+
+function acceleratePageImages() {
+  if (!currentSettings.acceleratePageImages) return;
+  if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+
+  const isPrivate = detectIsPrivateRepo();
+  const images = document.querySelectorAll<HTMLImageElement>('img[src]');
+
+  for (const img of images) {
+    if (processedImages.has(img)) continue;
+    const rawSrc = img.dataset.thOrigSrc || img.currentSrc || img.src;
+    if (!rawSrc || rawSrc.startsWith('data:') || rawSrc.startsWith('blob:')) continue;
+    if (!shouldAcceleratePageImageUrl(rawSrc, currentSettings.customDomains)) continue;
+
+    // Skip already loaded images so we never cause visual flash on fast connections
+    if (img.complete && img.naturalWidth > 0) {
+      processedImages.add(img);
+      continue;
+    }
+
+    processedImages.add(img);
+    img.dataset.thOrigSrc = rawSrc;
+
+    chrome.runtime.sendMessage(
+      {
+        action: 'proxy-fetch-image',
+        url: rawSrc,
+        isPrivate,
+      },
+      (resp?: { ok?: boolean; dataUrl?: string }) => {
+        if (chrome.runtime.lastError) return;
+        if (resp?.ok && resp.dataUrl && img.isConnected) {
+          // If the original direct image already finished loading faster, keep it
+          if (img.complete && img.naturalWidth > 0) return;
+          img.removeAttribute('srcset');
+          img.src = resp.dataUrl;
+        }
+      },
+    );
+  }
+}
+
+// ─── 2. Repo Header GH-Proxy Quick Parser Button ─────────────────────────────
+
+function injectRepoHeaderQuickAction() {
+  const repoInfo = extractCurrentRepoInfo();
+  if (!repoInfo) return;
+
+  const actionsList = document.querySelector<HTMLUListElement>(
+    '#repository-container-header ul.pagehead-actions',
+  );
+  if (!actionsList || actionsList.querySelector('.th-gh-repo-boost-li')) return;
+
+  const li = document.createElement('li');
+  li.className = `${INJECTED_CLASS} th-gh-repo-boost-li`;
+
+  const link = document.createElement('a');
+  link.className = 'th-gh-header-pill';
+  link.href = buildRepoWebBoostUrl(repoInfo.owner, repoInfo.repo);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = '⚡ GH-Proxy 解析';
+  link.title = '在 GH-Proxy 主站极速解析该仓库 Releases、更新日志与多分支源码';
+
+  li.appendChild(link);
+  actionsList.prepend(li);
+}
+
+// ─── 3. Commit & PR .patch / .diff Quick Boost Links ─────────────────────────
+
+function injectCommitAndPrPatchLinks() {
+  if (location.hostname !== 'github.com') return;
+  const match = location.pathname.match(/^\/([^/]+)\/([^/]+)\/(commit|pull)\/([^/]+)/);
+  if (!match) return;
+
+  const [, owner, repo, kind, id] = match;
+  const headerArea = document.querySelector<HTMLElement>(
+    '.gh-header-actions, [data-testid="commit-header-actions"], .commit-header-actions',
+  );
+  if (!headerArea || headerArea.querySelector('.th-gh-patch-group')) return;
+
+  const baseUrl = `https://github.com/${owner}/${repo}/${kind}/${id}`;
+  const group = document.createElement('span');
+  group.className = `${INJECTED_CLASS} th-gh-patch-group`;
+  group.style.display = 'inline-flex';
+  group.style.alignItems = 'center';
+
+  const patchLink = document.createElement('a');
+  patchLink.className = 'th-gh-btn';
+  patchLink.href = buildDownloadHref(`${baseUrl}.patch`);
+  patchLink.target = '_blank';
+  patchLink.rel = 'noopener noreferrer';
+  patchLink.textContent = '⚡ .patch';
+  patchLink.title = `通过 ${currentSettings.activeDomain} 查看/下载补丁`;
+
+  const diffLink = document.createElement('a');
+  diffLink.className = 'th-gh-btn th-gh-btn-subtle';
+  diffLink.href = buildDownloadHref(`${baseUrl}.diff`);
+  diffLink.target = '_blank';
+  diffLink.rel = 'noopener noreferrer';
+  diffLink.textContent = '.diff';
+  diffLink.title = `通过 ${currentSettings.activeDomain} 查看/下载差异`;
+
+  group.appendChild(patchLink);
+  group.appendChild(diffLink);
+  headerArea.appendChild(group);
+}
+
+// ─── 4. Release / Archive / Actions / Raw Boost Buttons ──────────────────────
+
+function createBoostActionGroup(
+  originalUrl: string,
+  label = '⚡ 加速',
+  openDirectInTab = false,
+): HTMLElement {
   const wrap = document.createElement('span');
   wrap.className = INJECTED_CLASS;
   wrap.style.display = 'inline-flex';
@@ -215,19 +355,23 @@ function createBoostActionGroup(originalUrl: string, label = '⚡ 加速'): HTML
   link.href = proxied;
   link.className = 'th-gh-btn';
   link.textContent = label;
-  link.title = `通过 ${currentSettings.activeDomain} 加速下载`;
+  link.title = `通过 ${currentSettings.activeDomain} 加速`;
   link.rel = 'noopener noreferrer';
-  link.addEventListener('click', (e) => {
-    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-      e.preventDefault();
-      e.stopPropagation();
-      chrome.runtime.sendMessage({
-        action: 'download-via-proxy',
-        url: originalUrl,
-        isPrivate,
-      });
-    }
-  });
+  if (openDirectInTab) {
+    link.target = '_blank';
+  } else {
+    link.addEventListener('click', (e) => {
+      if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        e.preventDefault();
+        e.stopPropagation();
+        chrome.runtime.sendMessage({
+          action: 'download-via-proxy',
+          url: originalUrl,
+          isPrivate,
+        });
+      }
+    });
+  }
 
   const copyBtn = document.createElement('button');
   copyBtn.type = 'button';
@@ -291,10 +435,12 @@ function injectRawButtons() {
     if (!href) continue;
 
     link.dataset.thEnhanced = '1';
-    const group = createBoostActionGroup(href, '⚡ 加速 Raw');
+    const group = createBoostActionGroup(href, '⚡ 加速预览 Raw', true);
     link.insertAdjacentElement('afterend', group);
   }
 }
+
+// ─── 5. <> Code Panel Git Clone Accelerator ──────────────────────────────────
 
 function injectGitClonePanels() {
   if (!currentSettings.gitCloneEnabled) return;
@@ -303,7 +449,6 @@ function injectGitClonePanels() {
 
   const cloneUrl = `https://github.com/${repoInfo.owner}/${repoInfo.repo}.git`;
 
-  // Find HTTPS clone URL inputs inside GitHub's <> Code popover/dialog
   const candidates = document.querySelectorAll<HTMLInputElement>(
     `input[readonly][value*="${repoInfo.owner}/${repoInfo.repo}.git"], input[aria-label*="Clone"], input[aria-label*="HTTPS"]`,
   );
@@ -442,6 +587,9 @@ function runInjectionPass() {
     return;
   }
   ensureStyles();
+  acceleratePageImages();
+  injectRepoHeaderQuickAction();
+  injectCommitAndPrPatchLinks();
   injectDownloadLinks();
   injectRawButtons();
   injectGitClonePanels();
@@ -509,7 +657,6 @@ async function bootstrap() {
 
   runInjectionPass();
 
-  // GitHub Turbo / PJAX SPA navigation hooks
   document.addEventListener('turbo:load', scheduleInjection);
   document.addEventListener('turbo:render', scheduleInjection);
   document.addEventListener('pjax:end', scheduleInjection);

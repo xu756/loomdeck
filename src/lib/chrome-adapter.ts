@@ -23,15 +23,15 @@ export const STORAGE_KEYS = {
 } as const;
 
 export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
-  theme: 'warm-paper',
-  surfaceOpacity: 0.92,
+  theme: 'clean-light',
+  surfaceOpacity: 0.94,
   fontScale: 1,
-  iconSize: 48,
+  iconSize: 52,
   language: 'zh-CN',
   backgroundPreset: 'none',
   backgroundImage: '',
   backgroundBlur: 0,
-  backgroundDim: 0.18,
+  backgroundDim: 0.16,
   closeDuplicateNewTabs: false,
 };
 

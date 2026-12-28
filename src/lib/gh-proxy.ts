@@ -40,6 +40,8 @@ export const DEFAULT_ACCELERATOR_SETTINGS: AcceleratorSettings = {
   customDomains: [],
   autoInterceptDownloads: false,
   gitCloneEnabled: true,
+  acceleratePageImages: true,
+  accelerateRawNavigation: true,
   githubToken: '',
   privateRepoEnabled: false,
   autoDetectPrivateRepo: true,
@@ -592,6 +594,116 @@ export function buildDockerCommand(
     default:
       return mirrorPath;
   }
+}
+
+export function shouldAcceleratePageImageUrl(
+  rawUrl: string,
+  customDomains: string[] = [],
+): boolean {
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const knownProxyHosts = getKnownProxyHosts(customDomains);
+  if (
+    knownProxyHosts.has(host) ||
+    host.endsWith('.gh-proxy.org') ||
+    host.endsWith('.gh-proxy.com')
+  ) {
+    return false;
+  }
+
+  if (
+    host === 'avatars.githubusercontent.com' ||
+    host === 'raw.githubusercontent.com' ||
+    host === 'raw.github.com' ||
+    host === 'opengraph.githubassets.com'
+  ) {
+    return true;
+  }
+
+  if (host === 'github.com') {
+    if (/^\/[^/]+\/[^/]+\/raw\//.test(parsed.pathname)) return true;
+    if (
+      /^\/[^/]+\/[^/]+\/blob\//.test(parsed.pathname) &&
+      parsed.searchParams.get('raw') === 'true'
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Builds the GH-Proxy web parser URL for a GitHub repository or Releases page.
+ * Per GH-Proxy docs, the repo/releases web parser runs on gh-proxy.com.
+ */
+export function buildRepoWebBoostUrl(owner: string, repo: string, section?: 'releases'): string {
+  const cleanOwner = owner.trim();
+  const cleanRepo = repo.trim().replace(/\.git$/i, '');
+  if (!cleanOwner || !cleanRepo) return '';
+  const suffix = section === 'releases' ? '/releases' : '';
+  return `https://gh-proxy.com/https://github.com/${cleanOwner}/${cleanRepo}${suffix}`;
+}
+
+export interface DnrRedirectRuleSpec {
+  id: number;
+  priority: number;
+  regexFilter: string;
+  regexSubstitution: string;
+  resourceTypes: Array<'main_frame'>;
+}
+
+/**
+ * Generates MV3 declarativeNetRequest dynamic rules for accelerating direct browser
+ * navigation to raw.githubusercontent.com, raw.github.com, gist raw, and commit/PR patch/diff pages.
+ */
+export function buildBrowsingRedirectRules(
+  settings: AcceleratorSettings,
+): DnrRedirectRuleSpec[] {
+  if (!settings.enabled || !settings.accelerateRawNavigation) {
+    return [];
+  }
+
+  const host = normalizeProxyHost(settings.activeDomain) || 'v4.gh-proxy.org';
+  const basePrefix = `https://${host}/`;
+
+  return [
+    {
+      id: 1001,
+      priority: 1,
+      regexFilter: '^https://raw\\.githubusercontent\\.com/(.+)$',
+      regexSubstitution: `${basePrefix}https://raw.githubusercontent.com/\\1`,
+      resourceTypes: ['main_frame'],
+    },
+    {
+      id: 1002,
+      priority: 1,
+      regexFilter: '^https://raw\\.github\\.com/(.+)$',
+      regexSubstitution: `${basePrefix}https://raw.github.com/\\1`,
+      resourceTypes: ['main_frame'],
+    },
+    {
+      id: 1003,
+      priority: 1,
+      regexFilter: '^https://gist\\.githubusercontent\\.com/(.+/raw(?:/.*)?)$',
+      regexSubstitution: `${basePrefix}https://gist.githubusercontent.com/\\1`,
+      resourceTypes: ['main_frame'],
+    },
+    {
+      id: 1004,
+      priority: 1,
+      regexFilter: '^https://github\\.com/([^/]+/[^/]+/(?:commit|pull)/[^/?#]+\\.(?:patch|diff))$',
+      regexSubstitution: `${basePrefix}https://github.com/\\1`,
+      resourceTypes: ['main_frame'],
+    },
+  ];
 }
 
 export const GITHUB_QUICK_EXAMPLES = [

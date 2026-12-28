@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ArrowRight, ChevronDown, CornerDownLeft, Search } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, ChevronDown, Search } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { QuickLinksPanel } from '@/components/workspace/QuickLinksPanel';
 import {
@@ -24,12 +24,13 @@ import type { SearchEngineId } from '@/types';
 function useLiveClock() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 10_000);
+    const id = window.setInterval(() => setNow(new Date()), 1_000);
     return () => window.clearInterval(id);
   }, []);
   return {
     hh: String(now.getHours()).padStart(2, '0'),
     mm: String(now.getMinutes()).padStart(2, '0'),
+    ss: String(now.getSeconds()).padStart(2, '0'),
   };
 }
 
@@ -40,10 +41,26 @@ export function WorkspacePage() {
 
   const [query, setQuery] = useState('');
   const [enginePopoverOpen, setEnginePopoverOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const { hh, mm } = useLiveClock();
+  const { hh, mm, ss } = useLiveClock();
   const lang = theme.language;
   const activeEngine = getSearchEngine(searchSettings);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === '/' &&
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA'
+      ) {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const selectEngine = (id: SearchEngineId) => {
     updateSearch.mutate({ ...searchSettings, activeEngineId: id });
@@ -57,40 +74,42 @@ export function WorkspacePage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-[780px] flex-col items-center justify-center px-4 py-8 sm:px-6">
+    <div className="mx-auto flex min-h-[calc(100vh-9.5rem)] max-w-3xl flex-col items-center justify-center px-5 py-10 sm:px-8">
       <div className="w-full space-y-10">
-        {/* Editorial Clock & Greeting Centerpiece */}
-        <header className="flex flex-col items-center space-y-2 text-center">
-          <div className="start-hero-subtext inline-flex items-center gap-2 rounded-full border border-border/60 bg-card/55 px-3.5 py-1 text-[11px] font-medium tracking-wide text-muted-foreground backdrop-blur-md">
-            <span>{getGreeting(lang)}</span>
-            <span className="opacity-40">·</span>
-            <span>{getDateDisplay(lang)}</span>
-          </div>
-
+        {/* Apple / Gemini Clean Sans Timepiece */}
+        <header className="flex flex-col items-center text-center select-none">
           <div
             aria-label={`${hh}:${mm}`}
-            className="start-hero-text font-editorial flex items-baseline justify-center text-[4.75rem] leading-none font-normal tracking-tight tabular-nums sm:text-[6.25rem]"
+            className="start-hero-text flex items-baseline justify-center font-sans text-6xl font-semibold tracking-[-0.045em] tabular-nums sm:text-7xl lg:text-[5.25rem]"
           >
             <span>{hh}</span>
-            <span className="mx-1 opacity-55">:</span>
+            <span className="mx-0.5 opacity-45">:</span>
             <span>{mm}</span>
+            <span className="ml-2 hidden text-2xl font-normal tracking-tight opacity-40 sm:inline sm:text-3xl">
+              :{ss}
+            </span>
+          </div>
+
+          <div className="start-hero-subtext mt-2.5 flex items-center justify-center gap-2 text-sm font-medium text-muted-foreground">
+            <span>{getDateDisplay(lang)}</span>
+            <span className="opacity-35">·</span>
+            <span className="text-foreground/85 start-hero-text">{getGreeting(lang)}</span>
           </div>
         </header>
 
-        {/* Signature Google-Style Multi-Engine Omni-Search */}
-        <section aria-label="Search" className="space-y-3.5">
+        {/* Gemini / Apple Pill Omni-Search */}
+        <section aria-label="Search" className="mx-auto w-full max-w-2xl space-y-3.5">
           <form
             onSubmit={handleSubmit}
-            className="omni-search group flex h-14 w-full items-center gap-2 rounded-[22px] border border-border/80 px-2.5 transition-all focus-within:border-primary/55"
+            className="omni-search group flex h-14 w-full items-center gap-1.5 rounded-full border border-border/80 px-2.5 focus-within:border-primary/45"
           >
-            {/* Base UI Engine Switcher Popover */}
             <Popover open={enginePopoverOpen} onOpenChange={setEnginePopoverOpen}>
               <PopoverTrigger
                 render={
                   <button
                     type="button"
                     aria-label={lang === 'zh-CN' ? '切换搜索引擎' : 'Switch search engine'}
-                    className="flex h-10 shrink-0 items-center gap-2 rounded-2xl border border-border/60 bg-secondary/75 px-3 text-xs font-medium text-foreground transition-colors hover:bg-secondary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex h-9 shrink-0 items-center gap-2 rounded-full px-3 text-xs font-medium text-foreground/85 transition-colors hover:bg-muted/80 hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                 }
               >
@@ -103,14 +122,11 @@ export function WorkspacePage() {
                 ) : (
                   <Search className="h-3.5 w-3.5 text-primary" />
                 )}
-                <span className="max-w-[82px] truncate">{activeEngine.shortLabel}</span>
+                <span className="max-w-[78px] truncate">{activeEngine.shortLabel}</span>
                 <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
               </PopoverTrigger>
-              <PopoverContent align="start" className="w-60 p-1.5">
-                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {lang === 'zh-CN' ? '选择搜索引擎' : 'Search engine'}
-                </div>
-                <div className="mt-0.5 space-y-0.5">
+              <PopoverContent align="start" className="w-56 p-1.5">
+                <div className="space-y-0.5">
                   {SEARCH_ENGINES.map((engine) => {
                     const selected = searchSettings.activeEngineId === engine.id;
                     return (
@@ -121,8 +137,8 @@ export function WorkspacePage() {
                         className={cn(
                           'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition-colors cursor-pointer',
                           selected
-                            ? 'bg-primary/12 font-semibold text-primary'
-                            : 'text-foreground hover:bg-accent/70',
+                            ? 'bg-primary/10 font-medium text-primary'
+                            : 'text-foreground hover:bg-muted/70',
                         )}
                       >
                         <img
@@ -142,8 +158,8 @@ export function WorkspacePage() {
                       className={cn(
                         'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition-colors cursor-pointer',
                         searchSettings.activeEngineId === 'custom'
-                          ? 'bg-primary/12 font-semibold text-primary'
-                          : 'text-foreground hover:bg-accent/70',
+                          ? 'bg-primary/10 font-medium text-primary'
+                          : 'text-foreground hover:bg-muted/70',
                       )}
                     >
                       <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -157,7 +173,12 @@ export function WorkspacePage() {
               </PopoverContent>
             </Popover>
 
+            <div className="h-4 w-px bg-border/80 shrink-0" />
+
+            <Search className="ml-1.5 h-4 w-4 shrink-0 text-muted-foreground/70" />
+
             <input
+              ref={inputRef}
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -166,27 +187,26 @@ export function WorkspacePage() {
               }
               aria-label={lang === 'zh-CN' ? '搜索框' : 'Search input'}
               autoFocus
-              className="h-full min-w-0 flex-1 bg-transparent px-2 text-[15px] text-foreground placeholder:text-muted-foreground/65 focus:outline-none"
+              className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-[15px] text-foreground placeholder:text-muted-foreground/65 focus:outline-none"
             />
 
-            {!query && (
-              <span className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-border/65 bg-muted/50 px-2 py-1 font-mono text-[10px] text-muted-foreground">
-                <CornerDownLeft className="h-2.5 w-2.5" />
-                <span>Enter</span>
-              </span>
+            {query.trim() ? (
+              <button
+                type="submit"
+                aria-label={lang === 'zh-CN' ? '搜索' : 'Search'}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xs transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+              >
+                <ArrowUpRight className="h-4 w-4" />
+              </button>
+            ) : (
+              <kbd className="mr-2 hidden sm:inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-border/70 bg-muted/55 px-1.5 font-sans text-[11px] text-muted-foreground/75">
+                /
+              </kbd>
             )}
-
-            <button
-              type="submit"
-              aria-label={lang === 'zh-CN' ? '搜索' : 'Search'}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-[0_2px_10px_rgba(20,14,10,0.2)] transition-all hover:opacity-92 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <ArrowRight className="h-4 w-4" />
-            </button>
           </form>
 
-          {/* Compact tactile quick-switch engine rail */}
-          <div className="flex flex-wrap items-center justify-center gap-1.5">
+          {/* Quiet Gemini-style Engine Switcher Rail */}
+          <div className="flex flex-wrap items-center justify-center gap-1">
             {SEARCH_ENGINES.map((engine) => {
               const active = searchSettings.activeEngineId === engine.id;
               return (
@@ -195,16 +215,16 @@ export function WorkspacePage() {
                   type="button"
                   onClick={() => selectEngine(engine.id)}
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs transition-all duration-150 cursor-pointer',
+                    'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-all duration-200 cursor-pointer',
                     active
-                      ? 'bg-primary text-primary-foreground font-medium shadow-[0_2px_10px_rgba(20,14,10,0.18)]'
-                      : 'glass-dock border border-border/55 text-muted-foreground hover:text-foreground hover:border-primary/40',
+                      ? 'bg-card text-foreground shadow-[0_1px_4px_rgba(0,0,0,0.08)] ring-1 ring-border/70'
+                      : 'text-muted-foreground hover:bg-card/60 hover:text-foreground',
                   )}
                 >
                   <img
                     src={getFaviconUrl(`https://${engine.domain}`, 16)}
                     alt=""
-                    className={cn('h-3.5 w-3.5 rounded-xs object-contain', active && 'brightness-110')}
+                    className="h-3.5 w-3.5 rounded-xs object-contain"
                   />
                   <span>{engine.shortLabel}</span>
                 </button>
@@ -213,7 +233,7 @@ export function WorkspacePage() {
           </div>
         </section>
 
-        {/* Tactile Quick Links Deck */}
+        {/* Airy Apple Safari Favorites Grid */}
         <QuickLinksPanel />
       </div>
     </div>
