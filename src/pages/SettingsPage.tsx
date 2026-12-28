@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import {
+  Activity,
   Cloud,
   Download,
   Eye,
@@ -7,6 +8,7 @@ import {
   Globe,
   ImagePlus,
   KeyRound,
+  Loader2,
   Plus,
   Search,
   ShieldCheck,
@@ -40,6 +42,11 @@ import {
   getAllProxyNodes,
   normalizeProxyHost,
 } from '@/lib/gh-proxy';
+import {
+  measureAllProxyNodes,
+  pickFastestNodeHost,
+  type NodeLatencyResult,
+} from '@/lib/node-latency';
 import { DEFAULT_SEARCH_SETTINGS, SEARCH_ENGINES } from '@/lib/search-engines';
 import { cn } from '@/lib/utils';
 import { compressWallpaperFile, WALLPAPER_PRESETS } from '@/lib/wallpapers';
@@ -60,6 +67,8 @@ export function SettingsPage() {
   const [section, setSection] = useState<SettingsSectionId>('appearance');
   const [showToken, setShowToken] = useState(false);
   const [customDomainInput, setCustomDomainInput] = useState('');
+  const [testingNodes, setTestingNodes] = useState(false);
+  const [latencyMap, setLatencyMap] = useState<Record<string, NodeLatencyResult>>({});
   const [bgUrlInput, setBgUrlInput] = useState(
     theme.backgroundImage.startsWith('data:') ? '' : theme.backgroundImage,
   );
@@ -68,6 +77,7 @@ export function SettingsPage() {
 
   const lang = theme.language;
   const nodes = getAllProxyNodes(accel.customDomains);
+  const fastestHost = pickFastestNodeHost(latencyMap);
 
   const patchAccel = (partial: Partial<typeof accel>) => {
     updateAccel.mutate({ ...accel, ...partial });
@@ -79,6 +89,28 @@ export function SettingsPage() {
 
   const patchSearch = (partial: Partial<typeof search>) => {
     updateSearch.mutate({ ...search, ...partial });
+  };
+
+  const handleTestNodes = async () => {
+    if (testingNodes) return;
+    setTestingNodes(true);
+    try {
+      const results = await measureAllProxyNodes(nodes);
+      setLatencyMap(results);
+      const best = pickFastestNodeHost(results);
+      if (best) {
+        const ms = results[best]?.latencyMs;
+        toast.success(
+          lang === 'zh-CN'
+            ? `测速完成，最快节点：${best} (${ms} ms)`
+            : `Speedtest done. Fastest: ${best} (${ms} ms)`,
+        );
+      } else {
+        toast.error(lang === 'zh-CN' ? '节点测速超时，请检查网络连接' : 'Node speedtest timed out');
+      }
+    } finally {
+      setTestingNodes(false);
+    }
   };
 
   const handleAddCustomDomain = (e: React.FormEvent) => {
@@ -456,6 +488,75 @@ export function SettingsPage() {
                     </Select>
                   </div>
                 </div>
+
+                <Separator />
+
+                <div className="space-y-3">
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-semibold text-foreground">
+                      {lang === 'zh-CN' ? '起始页时钟与专注栏' : 'Start Page Clock & Focus Strip'}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {lang === 'zh-CN'
+                        ? '微调新标签页顶部时间显示风格与专注状态条。'
+                        : 'Fine-tune the new-tab clock formatting and quiet focus pill strip.'}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="space-y-1.5">
+                      <Label>{lang === 'zh-CN' ? '时钟制式' : 'Clock format'}</Label>
+                      <Select
+                        value={theme.clockFormat}
+                        onValueChange={(v) => patchTheme({ clockFormat: v as '24h' | '12h' })}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="24h">
+                            {lang === 'zh-CN' ? '24 小时制（14:30）' : '24-hour (14:30)'}
+                          </SelectItem>
+                          <SelectItem value="12h">
+                            {lang === 'zh-CN' ? '12 小时制（2:30 PM）' : '12-hour (2:30 PM)'}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-border/75 px-3.5 py-2.5">
+                      <div className="space-y-0.5">
+                        <Label htmlFor="show-seconds-switch" className="text-xs">
+                          {lang === 'zh-CN' ? '显示秒数' : 'Show seconds'}
+                        </Label>
+                        <p className="text-[11px] text-muted-foreground">
+                          {lang === 'zh-CN' ? '精确到秒级跳动' : 'Display live seconds'}
+                        </p>
+                      </div>
+                      <Switch
+                        id="show-seconds-switch"
+                        checked={theme.showSeconds}
+                        onCheckedChange={(showSeconds) => patchTheme({ showSeconds })}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-border/75 px-3.5 py-2.5">
+                      <div className="space-y-0.5">
+                        <Label htmlFor="show-focus-bar-switch" className="text-xs">
+                          {lang === 'zh-CN' ? '专注与状态条' : 'Focus context bar'}
+                        </Label>
+                        <p className="text-[11px] text-muted-foreground">
+                          {lang === 'zh-CN' ? '计时器、节点与待办胶囊' : 'Timer, mirror & todos pills'}
+                        </p>
+                      </div>
+                      <Switch
+                        id="show-focus-bar-switch"
+                        checked={theme.showFocusBar}
+                        onCheckedChange={(showFocusBar) => patchTheme({ showFocusBar })}
+                      />
+                    </div>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           )}
@@ -577,14 +678,61 @@ export function SettingsPage() {
 
               <CardContent className="space-y-5">
                 <div className="space-y-2.5">
-                  <Label className="flex items-center gap-1.5">
-                    <Globe className="h-3.5 w-3.5 text-muted-foreground" />
-                    <span>{lang === 'zh-CN' ? '加速代理域名' : 'Proxy Mirror Domain'}</span>
-                  </Label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label className="flex items-center gap-1.5">
+                      <Globe className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span>{lang === 'zh-CN' ? '加速代理域名' : 'Proxy Mirror Domain'}</span>
+                    </Label>
+                    <div className="flex items-center gap-1.5">
+                      {fastestHost && fastestHost !== accel.activeDomain && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          className="h-7 gap-1 rounded-full px-2.5 text-[11px]"
+                          onClick={() => {
+                            patchAccel({ activeDomain: fastestHost });
+                            toast.success(
+                              lang === 'zh-CN'
+                                ? `已切换到最快节点：${fastestHost}`
+                                : `Switched to fastest: ${fastestHost}`,
+                            );
+                          }}
+                        >
+                          <Zap className="h-3 w-3 text-primary" />
+                          <span>{lang === 'zh-CN' ? '切至最快' : 'Use fastest'}</span>
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 gap-1.5 rounded-full px-2.5 text-[11px]"
+                        disabled={testingNodes}
+                        onClick={handleTestNodes}
+                      >
+                        {testingNodes ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Activity className="h-3 w-3 text-primary" />
+                        )}
+                        <span>
+                          {testingNodes
+                            ? lang === 'zh-CN'
+                              ? '测速中…'
+                              : 'Testing…'
+                            : lang === 'zh-CN'
+                              ? '节点测速'
+                              : 'Speedtest'}
+                        </span>
+                      </Button>
+                    </div>
+                  </div>
 
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {nodes.map((node) => {
                       const selected = accel.activeDomain === node.host;
+                      const probe = latencyMap[node.host];
                       return (
                         <div
                           key={node.host}
@@ -596,11 +744,32 @@ export function SettingsPage() {
                           }`}
                         >
                           <div className="min-w-0 space-y-0.5">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-mono text-xs font-semibold text-foreground">
                                 {node.host}
                               </span>
                               {node.badge && <Badge variant="default">{node.badge}</Badge>}
+                              {probe && (
+                                <span
+                                  className={cn(
+                                    'inline-flex items-center rounded-full px-1.5 py-0.5 font-mono text-[10px] font-medium',
+                                    probe.status === 'fast' &&
+                                      'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+                                    probe.status === 'medium' &&
+                                      'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+                                    probe.status === 'slow' &&
+                                      'bg-orange-500/15 text-orange-700 dark:text-orange-300',
+                                    probe.status === 'error' &&
+                                      'bg-destructive/15 text-destructive',
+                                  )}
+                                >
+                                  {probe.latencyMs !== null
+                                    ? `${probe.latencyMs} ms`
+                                    : lang === 'zh-CN'
+                                      ? '超时'
+                                      : 'Timeout'}
+                                </span>
+                              )}
                             </div>
                             <p className="text-[11px] text-muted-foreground">{node.description}</p>
                           </div>

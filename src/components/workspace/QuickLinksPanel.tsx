@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,11 +14,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
+  useBookmarksTreeQuery,
   useOpenTabsQuery,
   useQuickLinksQuery,
   useSaveQuickLinksMutation,
   useThemeSettingsQuery,
 } from '@/hooks/use-harbor-data';
+import { flattenAllBookmarks } from '@/lib/bookmarks';
 import { DEFAULT_THEME_SETTINGS, getFaviconUrl } from '@/lib/chrome-adapter';
 import { t } from '@/lib/i18n';
 import { isInternalExtensionUrl } from '@/lib/tab-grouping';
@@ -29,6 +31,7 @@ export function QuickLinksPanel() {
   const { data: theme = DEFAULT_THEME_SETTINGS } = useThemeSettingsQuery();
   const { data: links = [] } = useQuickLinksQuery();
   const { data: tabsData } = useOpenTabsQuery();
+  const { data: bookmarkTree = [] } = useBookmarksTreeQuery();
   const saveLinks = useSaveQuickLinksMutation();
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -37,11 +40,24 @@ export function QuickLinksPanel() {
   const [titleInput, setTitleInput] = useState('');
   const [iconType, setIconType] = useState<'site' | 'emoji'>('site');
   const [emojiInput, setEmojiInput] = useState('');
+  const [bookmarkFilter, setBookmarkFilter] = useState('');
   const [dragId, setDragId] = useState<string | null>(null);
 
   const lang = theme.language;
   const openWebTabs = (tabsData?.tabs ?? []).filter((tab) => !isInternalExtensionUrl(tab.url));
   const tilePx = Math.max(48, Math.min(64, theme.iconSize + 8));
+
+  const filteredBookmarks = useMemo(() => {
+    const q = bookmarkFilter.trim().toLowerCase();
+    return flattenAllBookmarks(bookmarkTree)
+      .filter(
+        (b) =>
+          !q ||
+          b.title.toLowerCase().includes(q) ||
+          (b.url ?? '').toLowerCase().includes(q),
+      )
+      .slice(0, 30);
+  }, [bookmarkTree, bookmarkFilter]);
 
   const openCreateDialog = () => {
     setEditingLink(null);
@@ -49,6 +65,7 @@ export function QuickLinksPanel() {
     setTitleInput('');
     setIconType('site');
     setEmojiInput('');
+    setBookmarkFilter('');
     setDialogOpen(true);
   };
 
@@ -82,15 +99,15 @@ export function QuickLinksPanel() {
     toast.success(lang === 'zh-CN' ? '已保存快捷方式' : 'Quick link saved');
   };
 
-  const handleQuickAddTab = (tabTitle: string, tabUrl: string) => {
-    if (links.some((l) => l.url === tabUrl)) {
+  const handleQuickAddItem = (itemTitle: string, itemUrl: string) => {
+    if (links.some((l) => l.url === itemUrl)) {
       toast.info(lang === 'zh-CN' ? '该链接已在快捷方式中' : 'Already in quick links');
       return;
     }
     const next: QuickLink = {
       id: createId('ql'),
-      title: tabTitle.slice(0, 22) || extractHostname(tabUrl),
-      url: tabUrl,
+      title: itemTitle.slice(0, 22) || extractHostname(itemUrl),
+      url: itemUrl,
       iconType: 'site',
     };
     saveLinks.mutate([...links, next]);
@@ -116,7 +133,6 @@ export function QuickLinksPanel() {
 
   return (
     <section aria-label={t(lang, 'quickLinksTitle')} className="mx-auto w-full max-w-2xl">
-      {/* Apple Safari Favorites–style squircle icon grid */}
       <div className="grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-5 md:grid-cols-6">
         {links.map((link) => {
           const initial = (link.title || extractHostname(link.url)).charAt(0).toUpperCase();
@@ -227,18 +243,17 @@ export function QuickLinksPanel() {
             </DialogTitle>
             <DialogDescription>
               {lang === 'zh-CN'
-                ? '输入网址保存，或直接从当前打开的标签页挑选。'
-                : 'Enter a URL or pick directly from your open tabs.'}
+                ? '手动输入网址，或直接从打开的标签页、电脑书签中挑选。'
+                : 'Enter a URL or pick directly from open tabs or bookmarks.'}
             </DialogDescription>
           </DialogHeader>
 
           <Tabs defaultValue="url">
             {!editingLink && (
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="url">{lang === 'zh-CN' ? '手动输入' : 'By URL'}</TabsTrigger>
-                <TabsTrigger value="tabs">
-                  {lang === 'zh-CN' ? '从打开的标签页' : 'From open tabs'}
-                </TabsTrigger>
+              <TabsList className="grid w-full grid-cols-3">
+                <TabsTrigger value="url">{lang === 'zh-CN' ? '手动输入' : 'URL'}</TabsTrigger>
+                <TabsTrigger value="tabs">{lang === 'zh-CN' ? '标签页' : 'Open tabs'}</TabsTrigger>
+                <TabsTrigger value="bookmarks">{lang === 'zh-CN' ? '书签收藏' : 'Bookmarks'}</TabsTrigger>
               </TabsList>
             )}
 
@@ -314,7 +329,7 @@ export function QuickLinksPanel() {
                       <button
                         key={tab.id}
                         type="button"
-                        onClick={() => handleQuickAddTab(tab.title, tab.url)}
+                        onClick={() => handleQuickAddItem(tab.title, tab.url)}
                         className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs hover:bg-accent cursor-pointer"
                       >
                         <img
@@ -326,6 +341,49 @@ export function QuickLinksPanel() {
                           <div className="truncate font-medium">{tab.title}</div>
                           <div className="truncate text-[11px] text-muted-foreground">
                             {extractHostname(tab.url)}
+                          </div>
+                        </div>
+                        <Plus className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      </button>
+                    ))
+                  )}
+                </div>
+              </TabsContent>
+            )}
+
+            {!editingLink && (
+              <TabsContent value="bookmarks" className="space-y-2.5">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                  <Input
+                    value={bookmarkFilter}
+                    onChange={(e) => setBookmarkFilter(e.target.value)}
+                    placeholder={lang === 'zh-CN' ? '搜索书签...' : 'Filter bookmarks...'}
+                    className="h-8 pl-8 text-xs"
+                  />
+                </div>
+                <div className="max-h-52 space-y-1 overflow-y-auto pr-1">
+                  {filteredBookmarks.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-muted-foreground">
+                      {lang === 'zh-CN' ? '没有匹配的书签' : 'No matching bookmarks'}
+                    </p>
+                  ) : (
+                    filteredBookmarks.map((b) => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => b.url && handleQuickAddItem(b.title, b.url)}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs hover:bg-accent cursor-pointer"
+                      >
+                        <img
+                          src={getFaviconUrl(b.url ?? '', 24)}
+                          alt=""
+                          className="h-4 w-4 shrink-0 rounded-xs"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-medium">{b.title}</div>
+                          <div className="truncate text-[11px] text-muted-foreground">
+                            {extractHostname(b.url ?? '')}
                           </div>
                         </div>
                         <Plus className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />

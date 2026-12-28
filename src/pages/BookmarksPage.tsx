@@ -3,6 +3,7 @@ import {
   BookmarkPlus,
   ChevronDown,
   ChevronRight,
+  Download,
   ExternalLink,
   Folder,
   FolderOpen,
@@ -40,6 +41,10 @@ import {
   useThemeSettingsQuery,
   useUpdateBookmarkMutation,
 } from '@/hooks/use-harbor-data';
+import {
+  exportBookmarksToNetscapeHtml,
+  getBookmarkBreadcrumbPath,
+} from '@/lib/bookmark-export';
 import {
   findBookmarkNode,
   flattenAllBookmarks,
@@ -366,6 +371,41 @@ export function BookmarksPage() {
     });
   };
 
+  const breadcrumbs = useMemo(
+    () => getBookmarkBreadcrumbPath(tree, effectiveFolderId),
+    [tree, effectiveFolderId],
+  );
+
+  const directFolderBookmarks = useMemo(
+    () => (currentFolder?.children ?? []).filter((item) => Boolean(item.url)),
+    [currentFolder],
+  );
+
+  const handleExportHtml = () => {
+    const html = exportBookmarksToNetscapeHtml(tree);
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `loomdeck-bookmarks-${new Date().toISOString().slice(0, 10)}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(lang === 'zh-CN' ? '已导出标准 HTML 书签文件' : 'Bookmarks HTML exported');
+  };
+
+  const handleOpenAllInFolder = () => {
+    if (directFolderBookmarks.length === 0) return;
+    if (directFolderBookmarks.length > 8) {
+      const ok = window.confirm(
+        lang === 'zh-CN'
+          ? `确定一次性打开此文件夹内的 ${directFolderBookmarks.length} 个网页吗？`
+          : `Open all ${directFolderBookmarks.length} bookmarks in this folder?`,
+      );
+      if (!ok) return;
+    }
+    openUrlsInTabs(directFolderBookmarks.map((b) => b.url!).filter(Boolean));
+  };
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
       {/* Editorial Header */}
@@ -382,7 +422,11 @@ export function BookmarksPage() {
           <p className="text-sm text-muted-foreground">{t(lang, 'bookmarksSubtitle')}</p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={handleExportHtml}>
+            <Download className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{lang === 'zh-CN' ? '导出 HTML' : 'Export HTML'}</span>
+          </Button>
           <Button variant="outline" size="sm" className="gap-1.5" onClick={openCreateFolder}>
             <FolderPlus className="h-4 w-4" />
             <span>{lang === 'zh-CN' ? '新建文件夹' : 'New folder'}</span>
@@ -473,25 +517,57 @@ export function BookmarksPage() {
           </div>
 
           <Card className="overflow-hidden">
-            <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
-              <div className="flex items-center gap-2 text-xs font-semibold">
-                <FolderOpen className="h-3.5 w-3.5 text-primary" />
-                <span>
-                  {searchQuery.trim()
-                    ? lang === 'zh-CN'
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold min-w-0">
+                <FolderOpen className="h-3.5 w-3.5 shrink-0 text-primary" />
+                {searchQuery.trim() ? (
+                  <span>
+                    {lang === 'zh-CN'
                       ? `搜索结果：「${searchQuery.trim()}」`
-                      : `Results for "${searchQuery.trim()}"`
-                    : currentFolder?.title || (lang === 'zh-CN' ? '书签栏' : 'Bookmarks')}
-                </span>
+                      : `Results for "${searchQuery.trim()}"`}
+                  </span>
+                ) : (
+                  <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1">
+                    {breadcrumbs.map((crumb, idx) => (
+                      <span key={crumb.id} className="inline-flex items-center gap-1">
+                        {idx > 0 && <ChevronRight className="h-3 w-3 text-muted-foreground/60" />}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedFolderId(crumb.id)}
+                          className={cn(
+                            'rounded px-1 py-0.5 transition-colors cursor-pointer',
+                            idx === breadcrumbs.length - 1
+                              ? 'text-foreground'
+                              : 'text-muted-foreground hover:bg-accent hover:text-foreground font-normal',
+                          )}
+                        >
+                          {crumb.title}
+                        </button>
+                      </span>
+                    ))}
+                  </nav>
+                )}
                 <Badge variant="secondary" className="font-mono text-[10px]">
                   {displayedItems.length}
                 </Badge>
               </div>
-              {!searchQuery.trim() && (
-                <span className="hidden sm:inline text-[11px] text-muted-foreground">
-                  {lang === 'zh-CN' ? '拖拽可排序或移入左侧文件夹' : 'Drag to reorder or move'}
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                {!searchQuery.trim() && directFolderBookmarks.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                    onClick={handleOpenAllInFolder}
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span>
+                      {lang === 'zh-CN'
+                        ? `全部打开 (${directFolderBookmarks.length})`
+                        : `Open all (${directFolderBookmarks.length})`}
+                    </span>
+                  </Button>
+                )}
+              </div>
             </div>
 
             {displayedItems.length === 0 ? (

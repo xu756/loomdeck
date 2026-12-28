@@ -10,6 +10,7 @@ import {
 } from '@/lib/bookmarks';
 import {
   closeTabs,
+  getAcceleratorHistory,
   getAcceleratorSettings,
   getManualGroups,
   getQuickLinks,
@@ -18,6 +19,7 @@ import {
   getThemeSettings,
   getTodos,
   queryOpenTabs,
+  saveAcceleratorHistory,
   saveAcceleratorSettings,
   saveManualGroups,
   saveQuickLinks,
@@ -31,6 +33,7 @@ import {
   subscribeTabRuntimeEvents,
 } from '@/lib/chrome-adapter';
 import type {
+  AcceleratorHistoryItem,
   AcceleratorSettings,
   ManualGroup,
   QuickLink,
@@ -44,6 +47,7 @@ export const QUERY_KEYS = {
   openTabs: ['open-tabs'] as const,
   bookmarks: ['bookmarks-tree'] as const,
   accelerator: ['accelerator-settings'] as const,
+  acceleratorHistory: ['accelerator-history'] as const,
   theme: ['theme-settings'] as const,
   search: ['search-settings'] as const,
   quickLinks: ['quick-links'] as const,
@@ -330,6 +334,28 @@ export function useSaveTodosMutation() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.todos });
+    },
+  });
+}
+
+export function useAcceleratorHistoryQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.acceleratorHistory,
+    queryFn: getAcceleratorHistory,
+    staleTime: Infinity,
+  });
+}
+
+export function useSaveAcceleratorHistoryMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (next: AcceleratorHistoryItem[]) => saveAcceleratorHistory(next),
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.acceleratorHistory });
+      queryClient.setQueryData(QUERY_KEYS.acceleratorHistory, next);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.acceleratorHistory });
     },
   });
 }

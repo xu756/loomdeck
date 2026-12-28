@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
+  Activity,
   Check,
+  Clock,
   Container,
   Copy,
   ExternalLink,
   GitBranch,
   KeyRound,
   ShieldAlert,
+  Sparkles,
   Terminal,
+  Trash2,
   Zap,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -22,7 +26,9 @@ import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
+  useAcceleratorHistoryQuery,
   useAcceleratorSettingsQuery,
+  useSaveAcceleratorHistoryMutation,
   useThemeSettingsQuery,
   useUpdateAcceleratorMutation,
 } from '@/hooks/use-harbor-data';
@@ -38,7 +44,12 @@ import {
   parseGitHubResource,
 } from '@/lib/gh-proxy';
 import { t } from '@/lib/i18n';
-import { cn, copyToClipboard } from '@/lib/utils';
+import {
+  measureAllProxyNodes,
+  pickFastestNodeHost,
+  type NodeLatencyResult,
+} from '@/lib/node-latency';
+import { cn, copyToClipboard, createId, formatRelativeTime } from '@/lib/utils';
 import type { DockerOutputMode, GitHubOutputMode, PrivateTokenMode } from '@/types';
 
 const CATEGORY_LABELS: Record<string, { zh: string; en: string }> = {
@@ -60,7 +71,9 @@ const CATEGORY_LABELS: Record<string, { zh: string; en: string }> = {
 export function AcceleratorPage() {
   const { data: theme = DEFAULT_THEME_SETTINGS } = useThemeSettingsQuery();
   const { data: config = DEFAULT_ACCELERATOR_SETTINGS } = useAcceleratorSettingsQuery();
+  const { data: history = [] } = useAcceleratorHistoryQuery();
   const updateConfig = useUpdateAcceleratorMutation();
+  const saveHistory = useSaveAcceleratorHistoryMutation();
 
   const [ghInput, setGhInput] = useState(GITHUB_QUICK_EXAMPLES[0].url);
   const [ghMode, setGhMode] = useState<GitHubOutputMode>('raw');
@@ -71,6 +84,8 @@ export function AcceleratorPage() {
   const [dockerMode, setDockerMode] = useState<DockerOutputMode>('docker_pull');
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [testingNodes, setTestingNodes] = useState(false);
+  const [latencies, setLatencies] = useState<Record<string, NodeLatencyResult>>({});
 
   const lang = theme.language;
   const nodes = useMemo(() => getAllProxyNodes(config.customDomains), [config.customDomains]);
@@ -85,14 +100,78 @@ export function AcceleratorPage() {
     [config.activeDomain],
   );
 
-  const handleCopy = async (text: string, id: string) => {
+  const fastestHost = useMemo(() => pickFastestNodeHost(latencies), [latencies]);
+
+  const recordHistory = (kind: 'github' | 'docker', input: string, output: string, domain: string) => {
+    // Avoid recording plaintext private tokens into history
+    if (config.githubToken && output.includes(config.githubToken)) return;
+    const deduped = history.filter((item) => item.output !== output);
+    saveHistory.mutate([
+      {
+        id: createId('hist'),
+        kind,
+        input: input.trim(),
+        output,
+        domain,
+        createdAt: Date.now(),
+      },
+      ...deduped,
+    ]);
+  };
+
+  const handleCopy = async (
+    text: string,
+    id: string,
+    meta?: { kind: 'github' | 'docker'; input: string; domain: string },
+  ) => {
     if (!text) return;
     const ok = await copyToClipboard(text);
     if (ok) {
       setCopiedId(id);
       toast.success(t(lang, 'copied'));
+      if (meta) recordHistory(meta.kind, meta.input, text, meta.domain);
       setTimeout(() => setCopiedId(null), 1500);
     }
+  };
+
+  const handleTestAllNodes = async () => {
+    setTestingNodes(true);
+    try {
+      const results = await measureAllProxyNodes(nodes);
+      setLatencies(results);
+      const fastest = pickFastestNodeHost(results);
+      if (fastest && results[fastest]?.latencyMs !== null) {
+        toast.success(
+          lang === 'zh-CN'
+            ? `测速完成，最快节点：${fastest} (${results[fastest].latencyMs}ms)`
+            : `Latency test done — fastest: ${fastest} (${results[fastest].latencyMs}ms)`,
+        );
+      } else {
+        toast.info(lang === 'zh-CN' ? '测速完成，部分节点超时' : 'Latency test finished');
+      }
+    } finally {
+      setTestingNodes(false);
+    }
+  };
+
+  const renderLatencyBadge = (host: string) => {
+    const res = latencies[host];
+    if (!res) return null;
+    if (res.latencyMs === null) {
+      return (
+        <Badge variant="outline" className="font-mono text-[10px]">
+          {lang === 'zh-CN' ? '超时' : 'Timeout'}
+        </Badge>
+      );
+    }
+    return (
+      <Badge
+        variant={res.status === 'fast' ? 'success' : res.status === 'medium' ? 'warning' : 'outline'}
+        className="font-mono text-[10px]"
+      >
+        {res.latencyMs}ms
+      </Badge>
+    );
   };
 
   return (
@@ -104,12 +183,44 @@ export function AcceleratorPage() {
           </h1>
           <p className="text-sm text-muted-foreground">{t(lang, 'acceleratorSubtitle')}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Badge variant={config.enabled ? 'success' : 'outline'}>
-            {config.enabled ? t(lang, 'proxyActive') : t(lang, 'proxyPaused')}
-          </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            disabled={testingNodes}
+            onClick={handleTestAllNodes}
+          >
+            <Activity className={cn('h-3.5 w-3.5', testingNodes && 'animate-pulse text-primary')} />
+            <span>
+              {testingNodes
+                ? lang === 'zh-CN'
+                  ? '测速中...'
+                  : 'Testing...'
+                : lang === 'zh-CN'
+                  ? '节点测速'
+                  : 'Test latency'}
+            </span>
+          </Button>
+          {fastestHost && fastestHost !== config.activeDomain && (
+            <Button
+              size="sm"
+              className="gap-1.5"
+              onClick={() => {
+                updateConfig.mutate({ ...config, activeDomain: fastestHost });
+                toast.success(
+                  lang === 'zh-CN'
+                    ? `已切换至最快节点 ${fastestHost}`
+                    : `Switched to fastest node ${fastestHost}`,
+                );
+              }}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{lang === 'zh-CN' ? `切换最快 (${fastestHost})` : `Use fastest`}</span>
+            </Button>
+          )}
           <Button variant="outline" size="sm" render={<Link to="/settings" />}>
-            {lang === 'zh-CN' ? '配置节点与 Token' : 'Configure nodes & PAT'}
+            {lang === 'zh-CN' ? '配置节点与 Token' : 'Nodes & PAT'}
           </Button>
         </div>
       </div>
@@ -259,7 +370,6 @@ export function AcceleratorPage() {
                 </div>
               )}
 
-              {/* 2-Column Mirror Grid */}
               {parsedGh.valid ? (
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {nodes.map((node) => {
@@ -283,7 +393,7 @@ export function AcceleratorPage() {
                       >
                         <div className="space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <div className="flex items-center gap-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                               <span className="font-mono text-xs font-semibold text-foreground truncate">
                                 {node.host}
                               </span>
@@ -293,6 +403,7 @@ export function AcceleratorPage() {
                                   {lang === 'zh-CN' ? '默认' : 'Active'}
                                 </Badge>
                               )}
+                              {renderLatencyBadge(node.host)}
                             </div>
                             {!isDefault && (
                               <button
@@ -326,7 +437,13 @@ export function AcceleratorPage() {
                               variant="outline"
                               size="sm"
                               className="h-7 px-2.5 text-xs"
-                              onClick={() => handleCopy(cmd, key)}
+                              onClick={() =>
+                                handleCopy(cmd, key, {
+                                  kind: 'github',
+                                  input: ghInput,
+                                  domain: node.host,
+                                })
+                              }
                             >
                               {copiedId === key ? (
                                 <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -503,15 +620,22 @@ export function AcceleratorPage() {
                     >
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-mono text-xs font-semibold">{node.host}</span>
                             {node.badge && <Badge variant="default">{node.badge}</Badge>}
+                            {renderLatencyBadge(node.host)}
                           </div>
                           <Button
                             variant="outline"
                             size="sm"
                             className="h-7 px-2.5 text-xs"
-                            onClick={() => handleCopy(cmd, key)}
+                            onClick={() =>
+                              handleCopy(cmd, key, {
+                                kind: 'docker',
+                                input: dockerInput,
+                                domain: node.host,
+                              })
+                            }
                           >
                             {copiedId === key ? (
                               <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -534,6 +658,70 @@ export function AcceleratorPage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Recent Conversion History */}
+      {history.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <Clock className="h-4 w-4 text-muted-foreground" />
+                <span>{lang === 'zh-CN' ? '最近加速记录' : 'Recent Conversions'}</span>
+                <Badge variant="secondary" className="font-mono text-[10px]">
+                  {history.length}
+                </Badge>
+              </CardTitle>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
+                onClick={() => {
+                  saveHistory.mutate([]);
+                  toast.success(lang === 'zh-CN' ? '已清空记录' : 'History cleared');
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>{lang === 'zh-CN' ? '清空' : 'Clear'}</span>
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-1.5">
+            {history.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-xs"
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                      {item.kind === 'docker' ? 'Docker' : 'GitHub'}
+                    </Badge>
+                    <span className="font-mono text-[10px] text-muted-foreground">{item.domain}</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      · {formatRelativeTime(item.createdAt, lang)}
+                    </span>
+                  </div>
+                  <div className="truncate font-mono text-[11px] text-foreground/90">
+                    {item.output}
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 shrink-0 px-2 text-xs"
+                  onClick={() => handleCopy(item.output, item.id)}
+                >
+                  {copiedId === item.id ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                </Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

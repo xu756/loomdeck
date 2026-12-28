@@ -41,6 +41,13 @@ export function OpenTabsPanel() {
     [allTabs],
   );
   const duplicates = useMemo(() => findDuplicateTabs(webTabs), [webTabs]);
+  const asleepCount = useMemo(() => webTabs.filter((tab) => tab.discarded).length, [webTabs]);
+  const activeCount = webTabs.length - asleepCount;
+  const pinnedCount = useMemo(() => webTabs.filter((tab) => tab.pinned).length, [webTabs]);
+  const sleepableTabs = useMemo(
+    () => webTabs.filter((tab) => !tab.discarded && !tab.active && !tab.pinned),
+    [webTabs],
+  );
   const buckets = useMemo(
     () => groupOpenTabs(allTabs, chromeGroups, manualGroups, filter),
     [allTabs, chromeGroups, manualGroups, filter],
@@ -77,6 +84,16 @@ export function OpenTabsPanel() {
     );
   };
 
+  const handleSleepInactive = () => {
+    if (sleepableTabs.length === 0) return;
+    sleepTabsMutation.mutate(sleepableTabs.map((tab) => tab.id));
+    toast.success(
+      lang === 'zh-CN'
+        ? `已休眠 ${sleepableTabs.length} 个后台标签页，释放内存`
+        : `Put ${sleepableTabs.length} background tabs to sleep`,
+    );
+  };
+
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -89,7 +106,7 @@ export function OpenTabsPanel() {
           </Badge>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {duplicates.length > 0 && (
             <Button
               variant="outline"
@@ -121,6 +138,50 @@ export function OpenTabsPanel() {
           )}
         </div>
       </div>
+
+      {webTabs.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/65 bg-card/70 px-3.5 py-2 text-xs backdrop-blur-md">
+          <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              <span>
+                {lang === 'zh-CN' ? '运行中' : 'Active'}{' '}
+                <strong className="font-mono font-medium text-foreground">{activeCount}</strong>
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Moon className="h-3 w-3 text-muted-foreground/80" />
+              <span>
+                {lang === 'zh-CN' ? '已休眠' : 'Asleep'}{' '}
+                <strong className="font-mono font-medium text-foreground">{asleepCount}</strong>
+              </span>
+            </span>
+            {pinnedCount > 0 && (
+              <span>
+                {lang === 'zh-CN' ? '固定' : 'Pinned'}{' '}
+                <strong className="font-mono font-medium text-foreground">{pinnedCount}</strong>
+              </span>
+            )}
+          </div>
+
+          {sleepableTabs.length > 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1.5 rounded-full px-2.5 text-[11px] text-muted-foreground hover:bg-accent/70 hover:text-foreground"
+              onClick={handleSleepInactive}
+            >
+              <Moon className="h-3 w-3" />
+              <span>
+                {lang === 'zh-CN'
+                  ? `一键休眠非当前标签 (${sleepableTabs.length})`
+                  : `Sleep inactive (${sleepableTabs.length})`}
+              </span>
+            </Button>
+          )}
+        </div>
+      )}
 
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -223,6 +284,16 @@ export function OpenTabsPanel() {
                           <span className="truncate text-sm font-medium text-foreground/95">
                             {tab.title}
                           </span>
+                          {tab.active && (
+                            <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                              {lang === 'zh-CN' ? '当前' : 'Active'}
+                            </Badge>
+                          )}
+                          {tab.pinned && (
+                            <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                              {lang === 'zh-CN' ? '固定' : 'Pinned'}
+                            </Badge>
+                          )}
                           {tab.discarded && (
                             <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
                               {lang === 'zh-CN' ? '休眠' : 'Asleep'}

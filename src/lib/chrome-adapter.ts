@@ -1,4 +1,5 @@
 import type {
+  AcceleratorHistoryItem,
   AcceleratorSettings,
   BrowserTabGroup,
   ManualGroup,
@@ -14,6 +15,7 @@ import { buildSearchTargetUrl, DEFAULT_SEARCH_SETTINGS } from './search-engines'
 
 export const STORAGE_KEYS = {
   accelerator: 'th_accelerator_settings',
+  acceleratorHistory: 'ld_accelerator_history',
   theme: 'th_theme_settings',
   search: 'ld_search_settings',
   quickLinks: 'th_quick_links',
@@ -33,6 +35,9 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   backgroundBlur: 0,
   backgroundDim: 0.16,
   closeDuplicateNewTabs: false,
+  clockFormat: '24h',
+  showSeconds: true,
+  showFocusBar: true,
 };
 
 export const DEFAULT_QUICK_LINKS: QuickLink[] = [
@@ -259,6 +264,18 @@ export async function getTodos(): Promise<TodoItem[]> {
 export async function saveTodos(todos: TodoItem[]): Promise<TodoItem[]> {
   await storageSet(STORAGE_KEYS.todos, todos);
   return todos;
+}
+
+export async function getAcceleratorHistory(): Promise<AcceleratorHistoryItem[]> {
+  return storageGet<AcceleratorHistoryItem[]>(STORAGE_KEYS.acceleratorHistory, []);
+}
+
+export async function saveAcceleratorHistory(
+  items: AcceleratorHistoryItem[],
+): Promise<AcceleratorHistoryItem[]> {
+  const trimmed = items.slice(0, 10);
+  await storageSet(STORAGE_KEYS.acceleratorHistory, trimmed);
+  return trimmed;
 }
 
 // ─── Tabs & Browser Actions ──────────────────────────────────────────────────

@@ -77,6 +77,18 @@ export interface ThemeSettings {
   backgroundBlur: number; // 0 - 24 px
   backgroundDim: number; // 0 - 0.65
   closeDuplicateNewTabs: boolean;
+  clockFormat: '24h' | '12h';
+  showSeconds: boolean;
+  showFocusBar: boolean;
+}
+
+export interface AcceleratorHistoryItem {
+  id: string;
+  kind: 'github' | 'docker';
+  input: string;
+  output: string;
+  domain: string;
+  createdAt: number;
 }
 
 export interface QuickLink {

@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronDown, Search } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import { ArrowUpRight, ChevronDown, Search, Zap } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { FocusTimerPopover } from '@/components/workspace/FocusTimerPopover';
 import { QuickLinksPanel } from '@/components/workspace/QuickLinksPanel';
 import {
+  useAcceleratorSettingsQuery,
   useSearchSettingsQuery,
   useThemeSettingsQuery,
+  useTodosQuery,
   useUpdateSearchMutation,
 } from '@/hooks/use-harbor-data';
 import {
@@ -12,6 +16,7 @@ import {
   executeEngineSearch,
   getFaviconUrl,
 } from '@/lib/chrome-adapter';
+import { DEFAULT_ACCELERATOR_SETTINGS } from '@/lib/gh-proxy';
 import { getDateDisplay, getGreeting } from '@/lib/i18n';
 import {
   DEFAULT_SEARCH_SETTINGS,
@@ -21,31 +26,37 @@ import {
 import { cn } from '@/lib/utils';
 import type { SearchEngineId } from '@/types';
 
-function useLiveClock() {
+function useLiveClock(clockFormat: '24h' | '12h') {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1_000);
     return () => window.clearInterval(id);
   }, []);
+  const rawHours = now.getHours();
+  const displayHours = clockFormat === '12h' ? rawHours % 12 || 12 : rawHours;
   return {
-    hh: String(now.getHours()).padStart(2, '0'),
+    hh: String(displayHours).padStart(2, '0'),
     mm: String(now.getMinutes()).padStart(2, '0'),
     ss: String(now.getSeconds()).padStart(2, '0'),
+    period: clockFormat === '12h' ? (rawHours >= 12 ? 'PM' : 'AM') : null,
   };
 }
 
 export function WorkspacePage() {
   const { data: theme = DEFAULT_THEME_SETTINGS } = useThemeSettingsQuery();
   const { data: searchSettings = DEFAULT_SEARCH_SETTINGS } = useSearchSettingsQuery();
+  const { data: accel = DEFAULT_ACCELERATOR_SETTINGS } = useAcceleratorSettingsQuery();
+  const { data: todos = [] } = useTodosQuery();
   const updateSearch = useUpdateSearchMutation();
 
   const [query, setQuery] = useState('');
   const [enginePopoverOpen, setEnginePopoverOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const { hh, mm, ss } = useLiveClock();
+  const { hh, mm, ss, period } = useLiveClock(theme.clockFormat ?? '24h');
   const lang = theme.language;
   const activeEngine = getSearchEngine(searchSettings);
+  const pendingTodos = todos.filter((item) => !item.archived && !item.done).length;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -75,7 +86,7 @@ export function WorkspacePage() {
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-9.5rem)] max-w-3xl flex-col items-center justify-center px-5 py-10 sm:px-8">
-      <div className="w-full space-y-10">
+      <div className="w-full space-y-9">
         {/* Apple / Gemini Clean Sans Timepiece */}
         <header className="flex flex-col items-center text-center select-none">
           <div
@@ -85,9 +96,16 @@ export function WorkspacePage() {
             <span>{hh}</span>
             <span className="mx-0.5 opacity-45">:</span>
             <span>{mm}</span>
-            <span className="ml-2 hidden text-2xl font-normal tracking-tight opacity-40 sm:inline sm:text-3xl">
-              :{ss}
-            </span>
+            {theme.showSeconds !== false && (
+              <span className="ml-2 hidden text-2xl font-normal tracking-tight opacity-40 sm:inline sm:text-3xl">
+                :{ss}
+              </span>
+            )}
+            {period && (
+              <span className="ml-2 text-lg font-medium uppercase opacity-50 sm:text-xl">
+                {period}
+              </span>
+            )}
           </div>
 
           <div className="start-hero-subtext mt-2.5 flex items-center justify-center gap-2 text-sm font-medium text-muted-foreground">
@@ -95,6 +113,28 @@ export function WorkspacePage() {
             <span className="opacity-35">·</span>
             <span className="text-foreground/85 start-hero-text">{getGreeting(lang)}</span>
           </div>
+
+          {/* Optional Quiet Focus & Context Pill Strip */}
+          {theme.showFocusBar !== false && (
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <FocusTimerPopover />
+              <Link
+                to="/accelerator"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card/70 px-3 py-1 font-mono text-xs text-muted-foreground backdrop-blur-md transition-all hover:border-primary/40 hover:text-foreground"
+              >
+                <Zap className={cn('h-3 w-3', accel.enabled ? 'text-primary' : 'text-muted-foreground')} />
+                <span>{accel.activeDomain}</span>
+              </Link>
+              {pendingTodos > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card/70 px-3 py-1 text-xs text-muted-foreground backdrop-blur-md">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                  <span>
+                    {lang === 'zh-CN' ? `${pendingTodos} 项待办` : `${pendingTodos} tasks`}
+                  </span>
+                </span>
+              )}
+            </div>
+          )}
         </header>
 
         {/* Gemini / Apple Pill Omni-Search */}
