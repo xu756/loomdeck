@@ -1,15 +1,15 @@
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { build } from 'vite';
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { build } from 'vite'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const rootDir = path.resolve(__dirname, '..')
 
 async function buildExtension() {
   // 1. Build HTML pages (newtab + popup) and copy public/ (manifest + icons)
   await build({
     configFile: path.resolve(rootDir, 'vite.config.ts'),
-  });
+  })
 
   // 2. Build MV3 service worker as single ES bundle
   await build({
@@ -31,11 +31,11 @@ async function buildExtension() {
       },
       rollupOptions: {
         output: {
-          inlineDynamicImports: true,
+          codeSplitting: true,
         },
       },
     },
-  });
+  })
 
   // 3. Build GitHub content script as single IIFE bundle
   await build({
@@ -58,16 +58,16 @@ async function buildExtension() {
       },
       rollupOptions: {
         output: {
-          inlineDynamicImports: true,
+          codeSplitting: true,
         },
       },
     },
-  });
+  })
 
-  console.log('\n[tab-harbor] Extension build complete -> dist/');
+  console.log('\n[loomdeck] Extension build complete -> dist/')
 }
 
 buildExtension().catch((err) => {
-  console.error('[tab-harbor] Build failed:', err);
-  process.exit(1);
-});
+  console.error('[loomdeck] Build failed:', err)
+  process.exit(1)
+})

@@ -1,12 +1,12 @@
-import type { WallpaperPresetId } from '@/types';
+import type { WallpaperPresetId } from '@/types'
 
 export interface WallpaperPreset {
-  id: WallpaperPresetId;
-  nameZh: string;
-  nameEn: string;
-  cssBackground: string;
-  previewStyle: string;
-  isDarkBackdrop?: boolean;
+  id: WallpaperPresetId
+  nameZh: string
+  nameEn: string
+  cssBackground: string
+  previewStyle: string
+  isDarkBackdrop?: boolean
 }
 
 export const WALLPAPER_PRESETS: WallpaperPreset[] = [
@@ -66,41 +66,48 @@ export const WALLPAPER_PRESETS: WallpaperPreset[] = [
       'linear-gradient(145deg, #0b0c0e 0%, #1a1f2b 55%, #334155 100%)',
     isDarkBackdrop: true,
   },
-];
+]
 
 export function getWallpaperPreset(id: WallpaperPresetId): WallpaperPreset {
-  return WALLPAPER_PRESETS.find((p) => p.id === id) ?? WALLPAPER_PRESETS[0];
+  return WALLPAPER_PRESETS.find((p) => p.id === id) ?? WALLPAPER_PRESETS[0]
 }
 
-export async function compressWallpaperFile(file: File, maxWidth = 1920): Promise<string> {
+export async function compressWallpaperFile(
+  file: File,
+  maxWidth = 1920
+): Promise<string> {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read image file'));
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('Failed to read image file'))
     reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image file'));
+      const img = new Image()
+      img.onerror = () => reject(new Error('Invalid image file'))
       img.onload = () => {
-        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1
+        const w = Math.max(1, Math.round(img.width * scale))
+        const h = Math.max(1, Math.round(img.height * scale))
+        const canvas = document.createElement('canvas')
+        canvas.width = w
+        canvas.height = h
+        const ctx = canvas.getContext('2d')
         if (!ctx) {
-          resolve(reader.result as string);
-          return;
+          resolve(reader.result as string)
+          return
         }
-        ctx.drawImage(img, 0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h)
         try {
-          const dataUrl = canvas.toDataURL('image/webp', 0.84);
-          resolve(dataUrl.startsWith('data:image/webp') ? dataUrl : canvas.toDataURL('image/jpeg', 0.85));
+          const dataUrl = canvas.toDataURL('image/webp', 0.84)
+          resolve(
+            dataUrl.startsWith('data:image/webp')
+              ? dataUrl
+              : canvas.toDataURL('image/jpeg', 0.85)
+          )
         } catch {
-          resolve(reader.result as string);
+          resolve(reader.result as string)
         }
-      };
-      img.src = reader.result as string;
-    };
-    reader.readAsDataURL(file);
-  });
+      }
+      img.src = reader.result as string
+    }
+    reader.readAsDataURL(file)
+  })
 }

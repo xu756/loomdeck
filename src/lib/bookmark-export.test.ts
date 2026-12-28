@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import type { BookmarkNode } from '@/types';
+import { describe, expect, it } from 'vitest'
+import type { BookmarkNode } from '@/types'
 import {
   exportBookmarksToNetscapeHtml,
   getBookmarkBreadcrumbPath,
-} from './bookmark-export';
+} from './bookmark-export'
 
 const SAMPLE_TREE: BookmarkNode[] = [
   {
@@ -42,28 +42,32 @@ const SAMPLE_TREE: BookmarkNode[] = [
       },
     ],
   },
-];
+]
 
 describe('bookmark-export helpers', () => {
   it('computes ancestor breadcrumb path excluding root id 0', () => {
-    const path = getBookmarkBreadcrumbPath(SAMPLE_TREE, '101');
-    expect(path.map((n) => n.id)).toEqual(['1', '10', '101']);
-    expect(path.map((n) => n.title)).toEqual(['书签栏', 'Dev & Docs', 'AI Tools']);
-  });
+    const path = getBookmarkBreadcrumbPath(SAMPLE_TREE, '101')
+    expect(path.map((n) => n.id)).toEqual(['1', '10', '101'])
+    expect(path.map((n) => n.title)).toEqual([
+      '书签栏',
+      'Dev & Docs',
+      'AI Tools',
+    ])
+  })
 
   it('returns empty breadcrumb path for unknown folder id', () => {
-    expect(getBookmarkBreadcrumbPath(SAMPLE_TREE, 'missing')).toEqual([]);
-  });
+    expect(getBookmarkBreadcrumbPath(SAMPLE_TREE, 'missing')).toEqual([])
+  })
 
   it('exports valid Netscape Bookmark HTML with escaped special characters', () => {
-    const html = exportBookmarksToNetscapeHtml(SAMPLE_TREE);
-    expect(html).toContain('<!DOCTYPE NETSCAPE-Bookmark-file-1>');
-    expect(html).toContain('<TITLE>LoomDeck Bookmarks</TITLE>');
-    expect(html).toContain('<DT><H3 ADD_DATE="1700000000">书签栏</H3>');
-    expect(html).toContain('<DT><H3 ADD_DATE="1700000100">Dev &amp; Docs</H3>');
+    const html = exportBookmarksToNetscapeHtml(SAMPLE_TREE)
+    expect(html).toContain('<!DOCTYPE NETSCAPE-Bookmark-file-1>')
+    expect(html).toContain('<TITLE>LoomDeck Bookmarks</TITLE>')
+    expect(html).toContain('<DT><H3 ADD_DATE="1700000000">书签栏</H3>')
+    expect(html).toContain('<DT><H3 ADD_DATE="1700000100">Dev &amp; Docs</H3>')
     expect(html).toContain(
-      '<DT><A HREF="https://react.dev/?a=1&amp;b=2" ADD_DATE="1700000200">React &lt;19&gt; &quot;Docs&quot;</A>',
-    );
-    expect(html).toContain('</DL><p>');
-  });
-});
+      '<DT><A HREF="https://react.dev/?a=1&amp;b=2" ADD_DATE="1700000200">React &lt;19&gt; &quot;Docs&quot;</A>'
+    )
+    expect(html).toContain('</DL><p>')
+  })
+})

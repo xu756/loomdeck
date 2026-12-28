@@ -1,13 +1,13 @@
-import type { SearchEngineId, SearchSettings } from '@/types';
+import type { SearchEngineId, SearchSettings } from '@/types'
 
 export interface SearchEngineDefinition {
-  id: SearchEngineId;
-  name: string;
-  shortLabel: string;
-  urlTemplate: string;
-  domain: string;
-  placeholderZh: string;
-  placeholderEn: string;
+  id: SearchEngineId
+  name: string
+  shortLabel: string
+  urlTemplate: string
+  domain: string
+  placeholderZh: string
+  placeholderEn: string
 }
 
 export const SEARCH_ENGINES: SearchEngineDefinition[] = [
@@ -74,16 +74,18 @@ export const SEARCH_ENGINES: SearchEngineDefinition[] = [
     placeholderZh: '在 Bilibili 搜索视频与教程...',
     placeholderEn: 'Search Bilibili videos...',
   },
-];
+]
 
 export const DEFAULT_SEARCH_SETTINGS: SearchSettings = {
   activeEngineId: 'google',
   customEngineName: 'Custom',
   customEngineUrl: 'https://kagi.com/search?q={q}',
   openInNewTab: false,
-};
+}
 
-export function getSearchEngine(settings: SearchSettings): SearchEngineDefinition {
+export function getSearchEngine(
+  settings: SearchSettings
+): SearchEngineDefinition {
   if (settings.activeEngineId === 'custom' && settings.customEngineUrl.trim()) {
     return {
       id: 'custom',
@@ -93,34 +95,38 @@ export function getSearchEngine(settings: SearchSettings): SearchEngineDefinitio
       domain: '',
       placeholderZh: `在 ${settings.customEngineName.trim() || '自定义引擎'} 上搜索...`,
       placeholderEn: `Search ${settings.customEngineName.trim() || 'custom engine'}...`,
-    };
+    }
   }
   return (
-    SEARCH_ENGINES.find((e) => e.id === settings.activeEngineId) ?? SEARCH_ENGINES[0]
-  );
+    SEARCH_ENGINES.find((e) => e.id === settings.activeEngineId) ??
+    SEARCH_ENGINES[0]
+  )
 }
 
 /**
  * Checks if input looks like a direct domain/URL (e.g. "https://...", "github.com/xu756", "localhost:3000")
  */
 export function looksLikeDirectUrl(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (!trimmed || /\s/.test(trimmed)) return false;
-  if (/^https?:\/\//i.test(trimmed)) return true;
-  if (/^localhost(?::\d+)?(?:\/.*)?$/i.test(trimmed)) return true;
-  return /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/.*)?$/i.test(trimmed);
+  const trimmed = raw.trim()
+  if (!trimmed || /\s/.test(trimmed)) return false
+  if (/^https?:\/\//i.test(trimmed)) return true
+  if (/^localhost(?::\d+)?(?:\/.*)?$/i.test(trimmed)) return true
+  return /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/.*)?$/i.test(trimmed)
 }
 
-export function buildSearchTargetUrl(rawQuery: string, settings: SearchSettings): string {
-  const trimmed = rawQuery.trim();
-  if (!trimmed) return '';
+export function buildSearchTargetUrl(
+  rawQuery: string,
+  settings: SearchSettings
+): string {
+  const trimmed = rawQuery.trim()
+  if (!trimmed) return ''
   if (looksLikeDirectUrl(trimmed)) {
-    return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
   }
-  const engine = getSearchEngine(settings);
-  const encoded = encodeURIComponent(trimmed);
+  const engine = getSearchEngine(settings)
+  const encoded = encodeURIComponent(trimmed)
   if (engine.urlTemplate.includes('{q}')) {
-    return engine.urlTemplate.replace('{q}', encoded);
+    return engine.urlTemplate.replace('{q}', encoded)
   }
-  return `${engine.urlTemplate}${encoded}`;
+  return `${engine.urlTemplate}${encoded}`
 }

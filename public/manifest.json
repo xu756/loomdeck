@@ -4,7 +4,7 @@
   "short_name": "LoomDeck",
   "version": "2.2.0",
   "description": "A serene start page for multi-engine search, quick links, browser bookmarks, open tab sessions, and GH-Proxy GitHub browsing, download & Docker acceleration.",
-  "homepage_url": "https://github.com/xu756/tab-harbor",
+  "homepage_url": "https://github.com/xu756/loomdeck",
   "permissions": [
     "tabs",
     "tabGroups",

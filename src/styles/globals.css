@@ -1,12 +1,16 @@
-@import "tailwindcss";
-@import "@fontsource-variable/geist";
+@import 'tailwindcss';
+@import '@fontsource-variable/geist';
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Geist Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
+    'Geist Variable', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    sans-serif;
   --font-heading: var(--font-sans);
-  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono:
+    'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -36,7 +40,7 @@
 
 /* 1. Apple Clean (Default) */
 :root,
-[data-theme="clean-light"] {
+[data-theme='clean-light'] {
   color-scheme: light;
   --radius: 0.875rem;
   --surface-opacity: 0.94;
@@ -64,12 +68,16 @@
   --input: rgba(0, 0, 0, 0.11);
   --ring: #0071e3;
   --ambient-glow:
-    radial-gradient(ellipse 75% 45% at 50% -10%, rgba(0, 113, 227, 0.06), transparent 65%),
+    radial-gradient(
+      ellipse 75% 45% at 50% -10%,
+      rgba(0, 113, 227, 0.06),
+      transparent 65%
+    ),
     radial-gradient(circle at 85% 90%, rgba(88, 86, 214, 0.04), transparent 50%);
 }
 
 /* 2. Gemini Mist */
-[data-theme="gemini-mist"] {
+[data-theme='gemini-mist'] {
   color-scheme: light;
   --background: #f0f4f9;
   --foreground: #1f1f1f;
@@ -92,12 +100,20 @@
   --input: rgba(26, 115, 232, 0.16);
   --ring: #1a73e8;
   --ambient-glow:
-    radial-gradient(ellipse 70% 45% at 50% -10%, rgba(66, 133, 244, 0.1), transparent 65%),
-    radial-gradient(circle at 15% 85%, rgba(168, 199, 250, 0.16), transparent 50%);
+    radial-gradient(
+      ellipse 70% 45% at 50% -10%,
+      rgba(66, 133, 244, 0.1),
+      transparent 65%
+    ),
+    radial-gradient(
+      circle at 15% 85%,
+      rgba(168, 199, 250, 0.16),
+      transparent 50%
+    );
 }
 
 /* 3. Warm Stone (Refined from refactor/tanstack-start OKLCH) */
-[data-theme="warm-paper"] {
+[data-theme='warm-paper'] {
   color-scheme: light;
   --background: oklch(0.968 0.008 82);
   --foreground: oklch(0.22 0.014 67);
@@ -119,12 +135,15 @@
   --border: oklch(0.89 0.01 82);
   --input: oklch(0.875 0.011 82);
   --ring: oklch(0.55 0.022 67);
-  --ambient-glow:
-    radial-gradient(ellipse 70% 45% at 50% -12%, rgba(206, 184, 152, 0.14), transparent 65%);
+  --ambient-glow: radial-gradient(
+    ellipse 70% 45% at 50% -12%,
+    rgba(206, 184, 152, 0.14),
+    transparent 65%
+  );
 }
 
 /* 4. Gemini / Apple Dark Space */
-[data-theme="ink-dark"] {
+[data-theme='ink-dark'] {
   color-scheme: dark;
   --background: #131314;
   --foreground: #e3e3e3;
@@ -147,8 +166,16 @@
   --input: rgba(255, 255, 255, 0.13);
   --ring: #8ab4f8;
   --ambient-glow:
-    radial-gradient(ellipse 70% 42% at 50% -12%, rgba(138, 180, 248, 0.09), transparent 62%),
-    radial-gradient(circle at 84% 88%, rgba(168, 199, 250, 0.05), transparent 48%);
+    radial-gradient(
+      ellipse 70% 42% at 50% -12%,
+      rgba(138, 180, 248, 0.09),
+      transparent 62%
+    ),
+    radial-gradient(
+      circle at 84% 88%,
+      rgba(168, 199, 250, 0.05),
+      transparent 48%
+    );
 }
 
 @keyframes page-enter {
@@ -194,7 +221,7 @@
   }
 
   button:not(:disabled),
-  [role="button"]:not(:disabled) {
+  [role='button']:not(:disabled) {
     cursor: pointer;
   }
 }
@@ -214,7 +241,10 @@
   box-shadow:
     0 1px 3px rgba(0, 0, 0, 0.04),
     0 10px 32px -12px rgba(0, 0, 0, 0.1);
-  transition: box-shadow 0.22s var(--ease-silky), border-color 0.22s ease, transform 0.22s var(--ease-silky);
+  transition:
+    box-shadow 0.22s var(--ease-silky),
+    border-color 0.22s ease,
+    transform 0.22s var(--ease-silky);
 }
 
 .omni-search:hover {
@@ -236,7 +266,10 @@
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.04),
     0 6px 18px -8px rgba(0, 0, 0, 0.1);
-  transition: transform 0.24s var(--ease-silky), box-shadow 0.24s var(--ease-silky), background-color 0.2s ease;
+  transition:
+    transform 0.24s var(--ease-silky),
+    box-shadow 0.24s var(--ease-silky),
+    background-color 0.2s ease;
 }
 
 .group:hover .apple-icon-tile {
@@ -250,12 +283,12 @@
   transform: scale(0.97);
 }
 
-[data-has-wallpaper="true"] .paper-surface {
+[data-has-wallpaper='true'] .paper-surface {
   background-color: rgb(var(--card-rgb) / min(var(--surface-opacity), 0.78));
   backdrop-filter: blur(24px) saturate(170%);
 }
 
-[data-has-wallpaper="true"] .omni-search {
+[data-has-wallpaper='true'] .omni-search {
   background-color: rgb(var(--card-rgb) / 0.84);
 }
 
@@ -263,18 +296,23 @@
   color: var(--foreground);
 }
 
-[data-has-wallpaper="true"][data-wallpaper-tone="dark"] .start-hero-text,
-[data-has-wallpaper="true"][data-wallpaper-tone="dark"] main h1,
-[data-has-wallpaper="true"][data-wallpaper-tone="dark"] main section > div > div > h2,
-[data-has-wallpaper="true"][data-wallpaper-tone="dark"] .shortcut-caption {
+[data-has-wallpaper='true'][data-wallpaper-tone='dark'] .start-hero-text,
+[data-has-wallpaper='true'][data-wallpaper-tone='dark'] main h1,
+[data-has-wallpaper='true'][data-wallpaper-tone='dark']
+  main
+  section
+  > div
+  > div
+  > h2,
+[data-has-wallpaper='true'][data-wallpaper-tone='dark'] .shortcut-caption {
   color: #f8fafc;
   text-shadow: 0 2px 16px rgba(0, 0, 0, 0.42);
 }
 
-[data-has-wallpaper="true"][data-wallpaper-tone="dark"] .start-hero-subtext,
-[data-has-wallpaper="true"][data-wallpaper-tone="dark"] main h1 + p,
-[data-has-wallpaper="true"][data-wallpaper-tone="dark"] main div:has(> h1) + p,
-[data-has-wallpaper="true"][data-wallpaper-tone="dark"] footer {
+[data-has-wallpaper='true'][data-wallpaper-tone='dark'] .start-hero-subtext,
+[data-has-wallpaper='true'][data-wallpaper-tone='dark'] main h1 + p,
+[data-has-wallpaper='true'][data-wallpaper-tone='dark'] main div:has(> h1) + p,
+[data-has-wallpaper='true'][data-wallpaper-tone='dark'] footer {
   color: rgba(248, 250, 252, 0.82);
   text-shadow: 0 1px 10px rgba(0, 0, 0, 0.4);
 }
@@ -295,4 +333,12 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-muted-foreground) transparent;
 }

@@ -1,14 +1,14 @@
-import path from 'node:path';
-import tailwindcss from '@tailwindcss/vite';
-import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import path from 'node:path'
+import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
 
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   build: {
@@ -16,9 +16,9 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       input: {
-        newtab: path.resolve(__dirname, 'index.html'),
-        popup: path.resolve(__dirname, 'popup.html'),
+        newtab: path.resolve(import.meta.dirname, 'index.html'),
+        popup: path.resolve(import.meta.dirname, 'popup.html'),
       },
     },
   },
-});
+})

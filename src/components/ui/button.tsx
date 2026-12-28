@@ -1,7 +1,7 @@
-import * as React from 'react';
-import { Button as BaseButton } from '@base-ui/react/button';
-import { cva, type VariantProps } from 'class-variance-authority';
-import { cn } from '@/lib/utils';
+import * as React from 'react'
+import { Button as BaseButton } from '@base-ui/react/button'
+import { cva, type VariantProps } from 'class-variance-authority'
+import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
   'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition-all duration-150 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/55 focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 cursor-pointer active:scale-[0.985]',
@@ -16,8 +16,7 @@ const buttonVariants = cva(
           'border border-border/90 bg-card/80 text-foreground shadow-[0_1px_2px_rgba(20,16,12,0.04)] hover:bg-accent/75 hover:border-border',
         secondary:
           'bg-secondary/90 text-secondary-foreground hover:bg-secondary',
-        ghost:
-          'text-foreground/85 hover:bg-accent/70 hover:text-foreground',
+        ghost: 'text-foreground/85 hover:bg-accent/70 hover:text-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
@@ -31,11 +30,12 @@ const buttonVariants = cva(
       variant: 'default',
       size: 'default',
     },
-  },
-);
+  }
+)
 
 export interface ButtonProps
-  extends React.ComponentPropsWithoutRef<typeof BaseButton>,
+  extends
+    React.ComponentPropsWithoutRef<typeof BaseButton>,
     VariantProps<typeof buttonVariants> {}
 
 const Button = React.forwardRef<HTMLElement, ButtonProps>(
@@ -46,9 +46,9 @@ const Button = React.forwardRef<HTMLElement, ButtonProps>(
         className={cn(buttonVariants({ variant, size, className }))}
         {...props}
       />
-    );
-  },
-);
-Button.displayName = 'Button';
+    )
+  }
+)
+Button.displayName = 'Button'
 
-export { Button, buttonVariants };
+export { Button, buttonVariants }
