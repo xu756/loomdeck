@@ -335,7 +335,9 @@
   }
 }
 
-html,body,* {
+html,
+body,
+* {
   scrollbar-width: thin;
   scrollbar-gutter: auto;
   scrollbar-color: var(--color-muted) transparent;

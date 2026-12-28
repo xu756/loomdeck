@@ -25,10 +25,10 @@ This file captures project-level design and implementation constraints for agent
    - `index.html` (New Tab workspace) & `popup.html` (Toolbar popup)
    - `src/background/index.ts` → `dist/background.js` (MV3 service worker)
    - `src/content/github-accelerator.ts` → `dist/content/github-accelerator.js` (IIFE content script)
-3. All storage and Chrome API access goes through `src/lib/chrome-adapter.ts` with a clean `localStorage` + sample tabs fallback for local `pnpm dev` browser preview.
+3. All storage and Chrome API access goes through `src/lib/chrome-adapter.ts` with a clean `localStorage` + sample tabs fallback for local `bun dev` browser preview.
 4. All GH-Proxy GitHub & Docker rewrite rules live as pure, unit-tested functions in `src/lib/gh-proxy.ts`.
 
 ## Validation
 
-1. Run `pnpm test` (Vitest) and `pnpm build` (`tsc -b && node scripts/build-extension.mjs`) after code changes.
-2. Verify the UI in a real browser session (`pnpm dev` or loaded `dist/`).
+1. Run `bun test` (Vitest) and `bun run build` (`tsc -b && node scripts/build-extension.mjs`) after code changes.
+2. Verify the UI in a real browser session (`bun dev` or loaded `dist/`).

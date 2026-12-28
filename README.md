@@ -15,9 +15,9 @@
 ## Build & Load
 
 ```bash
-pnpm install
-pnpm test
-pnpm build
+bun install
+bun test
+bun run build
 ```
 
 Load [`dist/`](dist/) as an unpacked extension in `chrome://extensions`.

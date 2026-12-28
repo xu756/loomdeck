@@ -30,9 +30,9 @@
 ## 🚀 构建与加载
 
 ```bash
-pnpm install
-pnpm test
-pnpm build
+bun install
+bun test
+bun run build
 ```
 
 打开 `chrome://extensions` → 开启 **开发者模式** → **加载已解压的扩展程序** → 选择 [`dist/`](dist/) 目录即可使用。

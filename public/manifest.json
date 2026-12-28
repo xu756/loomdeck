@@ -40,13 +40,8 @@
   },
   "content_scripts": [
     {
-      "matches": [
-        "https://github.com/*",
-        "https://gist.github.com/*"
-      ],
-      "js": [
-        "content/github-accelerator.js"
-      ],
+      "matches": ["https://github.com/*", "https://gist.github.com/*"],
+      "js": ["content/github-accelerator.js"],
       "run_at": "document_idle"
     }
   ],
