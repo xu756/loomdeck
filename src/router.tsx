@@ -36,7 +36,7 @@ function RootLayout() {
         <main key={pathname} className='page-enter flex-1 pb-12'>
           <Outlet />
         </main>
-        <footer className='py-5 text-center text-[11px] text-muted-foreground/75'>
+        <footer className='text-center text-[11px] text-muted-foreground/75'>
           <span>LoomDeck · Local-first Start Workspace</span>
         </footer>
         <Toaster position='top-right' richColors />
