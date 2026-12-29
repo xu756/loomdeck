@@ -45,12 +45,19 @@ function getDeviceMeta() {
   return { deviceName: platform, extensionVersion: version }
 }
 
+const CLOUD_CLIENT_ID = `ext_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+
+export function getCloudClientId(): string {
+  return CLOUD_CLIENT_ID
+}
+
 function buildAuthHeaders(token?: string): HeadersInit {
   const { deviceName, extensionVersion } = getDeviceMeta()
   return {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     'X-LoomDeck-Device': deviceName,
     'X-LoomDeck-Version': extensionVersion,
+    'X-LoomDeck-Client-Id': CLOUD_CLIENT_ID,
   }
 }
 
@@ -545,4 +552,35 @@ export async function fetchCloudProxyNodes(
     nodes?: ProxyNode[]
   }
   return Array.isArray(json.nodes) ? json.nodes : []
+}
+
+export async function requestWsTicketCloud(
+  account: SyncAccountState,
+  clientId = CLOUD_CLIENT_ID
+): Promise<{ ticket: string; wsUrl: string; clientId: string }> {
+  if (!account.token) throw new Error('请先登录云同步账号')
+  const base = normalizeServerUrl(account.serverUrl)
+  const { deviceName } = getDeviceMeta()
+  const res = await fetch(`${base}/api/ext/ws-ticket`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...buildAuthHeaders(account.token),
+    },
+    body: JSON.stringify({ clientId, deviceName }),
+  })
+  const json = (await res.json().catch(() => ({}))) as {
+    error?: string
+    ticket?: string
+    wsUrl?: string
+    clientId?: string
+  }
+  if (!res.ok || !json.ticket || !json.wsUrl) {
+    throw new Error(json.error || `获取实时连接票据失败（HTTP ${res.status}）`)
+  }
+  return {
+    ticket: json.ticket,
+    wsUrl: json.wsUrl,
+    clientId: json.clientId || clientId,
+  }
 }

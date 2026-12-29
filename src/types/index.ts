@@ -142,6 +142,7 @@ export interface TodoItem {
   note: string
   done: boolean
   archived: boolean
+  remindAt?: string
   createdAt: number
   updatedAt: number
 }

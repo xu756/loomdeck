@@ -99,8 +99,8 @@ export function CloudAccountPanel({
 
   const [emailPanelOpen, setEmailPanelOpen] = useState(false)
   const [emailPrefs, setEmailPrefs] = useState<EmailReminderPrefs>({
-    morningDigestEnabled: true,
-    eveningSummaryEnabled: true,
+    morningDigestEnabled: false,
+    eveningSummaryEnabled: false,
     reminderEmailsEnabled: true,
   })
   const [mailReady, setMailReady] = useState<boolean | null>(null)
@@ -123,6 +123,18 @@ export function CloudAccountPanel({
       active = false
     }
   }, [emailPanelOpen, isConnected, account.token, account.serverUrl])
+
+  useEffect(() => {
+    function onPrefsUpdated(ev: Event) {
+      const detail = (ev as CustomEvent<EmailReminderPrefs>).detail
+      if (detail && typeof detail === 'object') {
+        setEmailPrefs((prev) => ({ ...prev, ...detail }))
+      }
+    }
+    window.addEventListener('loomdeck:email-prefs-updated', onPrefsUpdated)
+    return () =>
+      window.removeEventListener('loomdeck:email-prefs-updated', onPrefsUpdated)
+  }, [])
 
   // 监听来自弹窗 OAuth 或内嵌 iframe 的消息
   useEffect(() => {
@@ -676,16 +688,21 @@ export function CloudAccountPanel({
             <div className='flex flex-wrap items-center justify-between gap-2'>
               <div className='font-medium text-foreground'>
                 {lang === 'zh-CN'
-                  ? '每日任务邮件提醒（北京时间）'
-                  : 'Daily Task Email Digest (UTC+8)'}
+                  ? '邮件提醒设置（默认关闭 · 仅开启且有任务时推送）'
+                  : 'Email Reminders (Opt-in · Sent only when tasks exist)'}
               </div>
               <Badge variant='outline' className='text-[10px]'>
                 {mailReady === false ? '服务端待配置 Resend' : account.user?.email}
               </Badge>
             </div>
+            <p className='text-[11px] text-muted-foreground'>
+              {lang === 'zh-CN'
+                ? '单条待办可在右上角「待办」抽屉中单独指定具体邮件提醒时间（如今天 14:30）。'
+                : 'You can also schedule exact-time email reminders on individual todos in the Todos drawer.'}
+            </p>
             <div className='grid gap-2 sm:grid-cols-3'>
               <label className='flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/70 px-2.5 py-2'>
-                <span>早 08:00 待办提醒</span>
+                <span>早 08:00 有待办时提醒</span>
                 <Switch
                   checked={emailPrefs.morningDigestEnabled}
                   onCheckedChange={async (checked) => {
@@ -701,7 +718,7 @@ export function CloudAccountPanel({
                 />
               </label>
               <label className='flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/70 px-2.5 py-2'>
-                <span>晚 21:00 完成总结</span>
+                <span>晚 21:00 有任务时总结</span>
                 <Switch
                   checked={emailPrefs.eveningSummaryEnabled}
                   onCheckedChange={async (checked) => {

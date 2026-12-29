@@ -23,6 +23,7 @@ import {
 import { CloudAccountPanel } from '@/components/workspace/CloudAccountPanel'
 import { ThemePopover } from '@/components/workspace/ThemePopover'
 import { TodosDrawer } from '@/components/workspace/TodosDrawer'
+import { useCloudRealtimeSync } from '@/hooks/use-cloud-realtime'
 import {
   useAcceleratorSettingsQuery,
   useOpenTabsQuery,
@@ -48,6 +49,7 @@ export function TopNav() {
   const { data: account = DEFAULT_SYNC_ACCOUNT } = useSyncAccountQuery()
   const updateTheme = useUpdateThemeMutation()
   const [cloudDialogOpen, setCloudDialogOpen] = useState(false)
+  const { wsConnected } = useCloudRealtimeSync()
 
   const lang = theme.language
   const isDark = theme.theme === 'ink-dark'
@@ -162,6 +164,19 @@ export function TopNav() {
             variant='ghost'
             size='sm'
             onClick={() => setCloudDialogOpen(true)}
+            title={
+              isConnected
+                ? wsConnected
+                  ? lang === 'zh-CN'
+                    ? 'LoomDeck Cloud · WebSocket 实时同步在线'
+                    : 'LoomDeck Cloud · Live WebSocket sync active'
+                  : lang === 'zh-CN'
+                    ? 'LoomDeck Cloud · 已连接（实时通道重连中）'
+                    : 'LoomDeck Cloud · Connected (reconnecting live sync)'
+                : lang === 'zh-CN'
+                  ? '登录云同步'
+                  : 'Sign in for cloud sync'
+            }
             aria-label={
               isConnected
                 ? lang === 'zh-CN'
@@ -177,7 +192,9 @@ export function TopNav() {
               className={cn(
                 'h-1.5 w-1.5 rounded-full',
                 isConnected
-                  ? 'bg-emerald-500'
+                  ? wsConnected
+                    ? 'bg-emerald-500'
+                    : 'bg-amber-500'
                   : account.status === 'error'
                     ? 'bg-destructive'
                     : 'bg-muted-foreground/45'
