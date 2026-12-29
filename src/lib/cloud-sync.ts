@@ -89,10 +89,50 @@ export async function fetchCloudProviders(
   return (await res.json()) as CloudProvidersResponse
 }
 
+export async function sendRegisterCodeCloud(params: {
+  serverUrl: string
+  email: string
+}): Promise<{
+  sent: boolean
+  expiresInSeconds: number
+  devCode?: string
+}> {
+  const base = normalizeServerUrl(params.serverUrl)
+  const res = await fetch(`${base}/api/ext/auth/send-code`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...buildAuthHeaders(),
+    },
+    body: JSON.stringify({ email: params.email.trim() }),
+  })
+  const json = (await res.json().catch(() => ({}))) as {
+    ok?: boolean
+    error?: string
+    code?: string
+    sent?: boolean
+    devCode?: string
+    expiresInSeconds?: number
+  }
+  if (!res.ok || !json.ok) {
+    const err = new Error(json.error || `发送验证码失败（HTTP ${res.status}）`) as Error & {
+      code?: string
+    }
+    err.code = json.code
+    throw err
+  }
+  return {
+    sent: Boolean(json.sent),
+    expiresInSeconds: json.expiresInSeconds ?? 600,
+    devCode: json.devCode,
+  }
+}
+
 export async function loginWithEmailCloud(params: {
   serverUrl: string
   email: string
   password: string
+  verifyCode?: string
   name?: string
 }): Promise<{ account: SyncAccountState; isNewUser: boolean }> {
   const base = normalizeServerUrl(params.serverUrl)
@@ -106,6 +146,7 @@ export async function loginWithEmailCloud(params: {
     body: JSON.stringify({
       email: params.email.trim(),
       password: params.password,
+      verifyCode: params.verifyCode?.trim() || undefined,
       name: params.name?.trim() || undefined,
       deviceName,
       extensionVersion,
@@ -113,12 +154,17 @@ export async function loginWithEmailCloud(params: {
   })
   const json = (await res.json().catch(() => ({}))) as {
     error?: string
+    code?: string
     isNewUser?: boolean
     token?: string
     user?: CloudUserProfile
   }
   if (!res.ok || !json.token || !json.user) {
-    throw new Error(json.error || `登录失败（HTTP ${res.status}）`)
+    const err = new Error(json.error || `登录失败（HTTP ${res.status}）`) as Error & {
+      code?: string
+    }
+    err.code = json.code
+    throw err
   }
 
   const prev = await getSyncAccount()
@@ -394,30 +440,92 @@ export async function pullWorkspaceFromCloud(
   }
 }
 
-export async function createEmbedPortalUrl(
-  account: SyncAccountState,
-  options?: { theme?: 'dark' | 'light'; tab?: 'logs' | 'snapshots' | 'plan' | 'devices' }
-): Promise<string> {
+export interface CloudSyncSnapshot {
+  id: string
+  revision: number
+  source: 'auto' | 'manual' | 'restore' | 'web' | string
+  summary: {
+    quickLinksCount?: number
+    groupsCount?: number
+    sessionsCount?: number
+    todosCount?: number
+  }
+  sizeBytes: number
+  deviceName: string
+  createdAt: string
+}
+
+export async function fetchCloudSnapshots(
+  account: SyncAccountState
+): Promise<{
+  currentRevision: number
+  snapshots: CloudSyncSnapshot[]
+}> {
   if (!account.token) {
     throw new Error('请先登录云同步账号')
   }
   const base = normalizeServerUrl(account.serverUrl)
-  const res = await fetch(`${base}/api/ext/embed-ticket`, {
-    method: 'POST',
+  const res = await fetch(`${base}/api/ext/sync`, {
+    method: 'GET',
     headers: buildAuthHeaders(account.token),
   })
   const json = (await res.json().catch(() => ({}))) as {
     error?: string
-    ticket?: string
+    workspace?: { revision: number } | null
+    snapshots?: CloudSyncSnapshot[]
   }
-  if (!res.ok || !json.ticket) {
-    throw new Error(json.error || '无法生成安全内嵌凭证')
+  if (!res.ok) {
+    throw new Error(json.error || `获取版本列表失败（HTTP ${res.status}）`)
   }
-  const url = new URL(`${base}/embed`)
-  url.searchParams.set('ticket', json.ticket)
-  if (options?.theme) url.searchParams.set('theme', options.theme)
-  if (options?.tab) url.searchParams.set('tab', options.tab)
-  return url.toString()
+  return {
+    currentRevision: json.workspace?.revision ?? 0,
+    snapshots: Array.isArray(json.snapshots) ? json.snapshots : [],
+  }
+}
+
+export async function restoreCloudSnapshot(
+  account: SyncAccountState,
+  snapshotId: string
+): Promise<{
+  account: SyncAccountState
+  revision: number
+}> {
+  if (!account.token) {
+    throw new Error('请先登录云同步账号')
+  }
+  const base = normalizeServerUrl(account.serverUrl)
+  const res = await fetch(`${base}/api/ext/sync/restore`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...buildAuthHeaders(account.token),
+    },
+    body: JSON.stringify({ snapshotId }),
+  })
+  const json = (await res.json().catch(() => ({}))) as {
+    ok?: boolean
+    error?: string
+    revision?: number
+    payload?: LoomDeckBackupPayload
+  }
+  if (!res.ok || !json.ok || !json.payload || typeof json.revision !== 'number') {
+    throw new Error(json.error || `恢复历史版本失败（HTTP ${res.status}）`)
+  }
+
+  await restoreWorkspaceBackup(JSON.stringify(json.payload))
+  const next: SyncAccountState = {
+    ...account,
+    status: 'connected',
+    revision: json.revision,
+    lastSyncedAt: Date.now(),
+    lastError: undefined,
+  }
+  await saveSyncAccount(next)
+
+  return {
+    account: next,
+    revision: json.revision,
+  }
 }
 
 export async function uploadWallpaperToCloud(

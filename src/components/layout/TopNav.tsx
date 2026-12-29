@@ -230,14 +230,14 @@ export function TopNav() {
       </div>
 
       <Dialog open={cloudDialogOpen} onOpenChange={setCloudDialogOpen}>
-        <DialogContent className='max-w-3xl max-h-[88vh] overflow-y-auto'>
+        <DialogContent className='max-w-2xl max-h-[86vh] overflow-y-auto'>
           <DialogHeader>
             <DialogTitle className='flex items-center gap-2 text-base'>
               <Cloud className='h-4 w-4 text-primary' />
               <span>LoomDeck Cloud</span>
             </DialogTitle>
           </DialogHeader>
-          <CloudAccountPanel showEmbedByDefault={isConnected} />
+          <CloudAccountPanel showVersionsByDefault={isConnected} />
         </DialogContent>
       </Dialog>
     </header>

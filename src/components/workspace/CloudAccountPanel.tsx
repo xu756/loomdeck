@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   Cloud,
@@ -6,11 +6,12 @@ import {
   CloudUpload,
   Crown,
   ExternalLink,
+  History,
   Loader2,
   LogOut,
   Mail,
   RefreshCw,
-  ScrollText,
+  RotateCcw,
   Send,
   Server,
 } from 'lucide-react'
@@ -34,9 +35,9 @@ import {
 } from '@/lib/chrome-adapter'
 import {
   buildOAuthStartUrl,
-  createEmbedPortalUrl,
   DEFAULT_CLOUD_SERVER_URL,
   exchangeOAuthCodeCloud,
+  fetchCloudSnapshots,
   fetchEmailPrefsCloud,
   loginWithEmailCloud,
   logoutCloudAccount,
@@ -44,10 +45,27 @@ import {
   pullWorkspaceFromCloud,
   pushWorkspaceToCloud,
   refreshCloudProfile,
+  restoreCloudSnapshot,
+  sendRegisterCodeCloud,
   sendTestDigestEmailCloud,
   updateEmailPrefsCloud,
+  type CloudSyncSnapshot,
 } from '@/lib/cloud-sync'
 import type { EmailReminderPrefs } from '@/types'
+
+function formatSnapshotBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+const SOURCE_LABELS: Record<string, string> = {
+  manual: '手动',
+  auto: '自动',
+  restore: '恢复',
+  web: 'Web',
+}
 
 function GitHubIcon({ className }: { className?: string }) {
   return (
@@ -69,9 +87,9 @@ function GoogleIcon({ className }: { className?: string }) {
 }
 
 export function CloudAccountPanel({
-  showEmbedByDefault = false,
+  showVersionsByDefault = false,
 }: {
-  showEmbedByDefault?: boolean
+  showVersionsByDefault?: boolean
 }) {
   const queryClient = useQueryClient()
   const { data: theme = DEFAULT_THEME_SETTINGS } = useThemeSettingsQuery()
@@ -79,7 +97,6 @@ export function CloudAccountPanel({
   const saveAccount = useSaveSyncAccountMutation()
 
   const lang = theme.language
-  const isDark = theme.theme === 'ink-dark'
   const isConnected = account.status === 'connected' && Boolean(account.token)
 
   const [serverInput, setServerInput] = useState(
@@ -88,13 +105,20 @@ export function CloudAccountPanel({
   const [showServerConfig, setShowServerConfig] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [needVerifyCode, setNeedVerifyCode] = useState(false)
+  const [verifyCode, setVerifyCode] = useState('')
+  const [devCodeHint, setDevCodeHint] = useState<string | null>(null)
+  const [cooldown, setCooldown] = useState(0)
+  const [sendingCode, setSendingCode] = useState(false)
   const [manualCode, setManualCode] = useState('')
   const [showCodeInput, setShowCodeInput] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
 
-  const [embedOpen, setEmbedOpen] = useState(showEmbedByDefault)
-  const [embedUrl, setEmbedUrl] = useState<string | null>(null)
-  const [loadingEmbed, setLoadingEmbed] = useState(false)
+  const [versionsOpen, setVersionsOpen] = useState(showVersionsByDefault)
+  const [snapshots, setSnapshots] = useState<CloudSyncSnapshot[]>([])
+  const [loadingSnapshots, setLoadingSnapshots] = useState(false)
+  const [snapshotsError, setSnapshotsError] = useState<string | null>(null)
+  const [restoringId, setRestoringId] = useState<string | null>(null)
 
   const [emailPanelOpen, setEmailPanelOpen] = useState(false)
   const [emailPrefs, setEmailPrefs] = useState<EmailReminderPrefs>({
@@ -107,6 +131,35 @@ export function CloudAccountPanel({
   useEffect(() => {
     setServerInput(account.serverUrl || DEFAULT_CLOUD_SERVER_URL)
   }, [account.serverUrl])
+
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const timer = setInterval(() => {
+      setCooldown((prev) => (prev > 1 ? prev - 1 : 0))
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [cooldown])
+
+  const loadSnapshots = useCallback(async () => {
+    if (!isConnected) return
+    setLoadingSnapshots(true)
+    setSnapshotsError(null)
+    try {
+      const res = await fetchCloudSnapshots(account)
+      setSnapshots(res.snapshots)
+    } catch (err) {
+      setSnapshotsError(
+        err instanceof Error ? err.message : '加载版本列表失败'
+      )
+    } finally {
+      setLoadingSnapshots(false)
+    }
+  }, [isConnected, account.token, account.serverUrl])
+
+  useEffect(() => {
+    if (!versionsOpen || !isConnected) return
+    void loadSnapshots()
+  }, [versionsOpen, isConnected, account.revision, loadSnapshots])
 
   useEffect(() => {
     if (!emailPanelOpen || !isConnected) return
@@ -135,7 +188,7 @@ export function CloudAccountPanel({
       window.removeEventListener('loomdeck:email-prefs-updated', onPrefsUpdated)
   }, [])
 
-  // 监听来自弹窗 OAuth 或内嵌 iframe 的消息
+  // 监听来自弹窗 OAuth 的回调消息
   useEffect(() => {
     function onMessage(event: MessageEvent) {
       if (!event.data || typeof event.data !== 'object') return
@@ -145,130 +198,149 @@ export function CloudAccountPanel({
       ) {
         void handleExchangeCode(event.data.code)
       }
-      if (event.data.type === 'loomdeck:sync-restored') {
-        void handlePull(true)
-      }
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
   }, [account, serverInput])
 
-  // 当展开内嵌 iframe 面板时自动签发一次性免密票据
-  useEffect(() => {
-    if (!embedOpen || !isConnected) {
-      setEmbedUrl(null)
-      return
-    }
-    let active = true
-    setLoadingEmbed(true)
-    createEmbedPortalUrl(account, {
-      theme: isDark ? 'dark' : 'light',
-      tab: 'logs',
-    })
-      .then((url) => {
-        if (active) setEmbedUrl(url)
-      })
-      .catch((err) => {
-        if (active) {
-          toast.error(
-            err instanceof Error ? err.message : '加载内嵌日志面板失败'
-          )
-        }
-      })
-      .finally(() => {
-        if (active) setLoadingEmbed(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [embedOpen, isConnected, account.token, account.serverUrl, isDark])
+  const invalidateWorkspaceQueries = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.syncAccount }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.theme }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.search }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.quickLinks }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.quickLinkGroups }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.savedSessions }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.manualGroups }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.todos }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.readingQueue }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.accelerator }),
+    ])
+  }
 
-  async function handleEmailAuth(e: React.FormEvent) {
+  const requestVerifyCode = async (targetEmail: string) => {
+    if (sendingCode || cooldown > 0) return
+    setSendingCode(true)
+    try {
+      const res = await sendRegisterCodeCloud({
+        serverUrl: serverInput,
+        email: targetEmail,
+      })
+      setCooldown(60)
+      if (res.devCode) {
+        setDevCodeHint(res.devCode)
+        toast.info(`本地开发测试验证码：${res.devCode}`)
+      } else {
+        setDevCodeHint(null)
+        toast.success(`验证码已发送至 ${targetEmail}`)
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '发送验证码失败')
+    } finally {
+      setSendingCode(false)
+    }
+  }
+
+  const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (busy) return
+    if (!email.trim() || password.length < 6) return
     setBusy('email')
     try {
       const { account: next, isNewUser } = await loginWithEmailCloud({
         serverUrl: serverInput,
         email,
         password,
+        verifyCode: needVerifyCode ? verifyCode.trim() : undefined,
       })
       queryClient.setQueryData(QUERY_KEYS.syncAccount, next)
       setPassword('')
+      setVerifyCode('')
+      setNeedVerifyCode(false)
+      setDevCodeHint(null)
       toast.success(
         isNewUser
           ? lang === 'zh-CN'
-            ? '自动注册成功并已连接云同步！'
-            : 'Registered & connected!'
+            ? '验证成功，已注册并连接云同步'
+            : 'Registered & connected'
           : lang === 'zh-CN'
-            ? '登录成功，已连接 LoomDeck Cloud'
-            : 'Signed in to LoomDeck Cloud'
+            ? '登录成功'
+            : 'Signed in'
       )
-      // 首次登录后尝试拉取云端配置（若云端尚无数据则自动推送当前配置）
+
+      // 首次连接自动拉取或初始化推送
       const pullRes = await pullWorkspaceFromCloud(next).catch(() => null)
       if (pullRes?.hasRemote) {
-        await queryClient.invalidateQueries()
-        toast.success(
-          lang === 'zh-CN'
-            ? `已同步云端最新配置（v${pullRes.revision}）`
-            : `Pulled cloud workspace v${pullRes.revision}`
-        )
+        await invalidateWorkspaceQueries()
+        toast.info(`已同步云端配置（v${pullRes.revision}）`)
       } else {
         const pushRes = await pushWorkspaceToCloud(next, {
           force: true,
-          source: 'manual',
+          source: 'auto',
         }).catch(() => null)
         if (pushRes) {
-          queryClient.setQueryData(QUERY_KEYS.syncAccount, pushRes.account)
+          await queryClient.invalidateQueries({
+            queryKey: QUERY_KEYS.syncAccount,
+          })
         }
       }
+      setVersionsOpen(true)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '登录失败')
+      const typed = err as Error & { code?: string }
+      if (typed.code === 'VERIFY_CODE_REQUIRED') {
+        setNeedVerifyCode(true)
+        void requestVerifyCode(email.trim())
+        return
+      }
+      toast.error(typed instanceof Error ? typed.message : '邮箱登录失败')
     } finally {
       setBusy(null)
     }
   }
 
-  async function handleOAuth(provider: 'github' | 'google') {
-    const normalized = normalizeServerUrl(serverInput)
-    if (normalized !== account.serverUrl) {
-      saveAccount.mutate({ ...account, serverUrl: normalized })
-    }
-    const url = buildOAuthStartUrl(normalized, provider)
+  const handleOAuth = async (provider: 'github' | 'google') => {
+    const startUrl = buildOAuthStartUrl(serverInput, provider)
     setShowCodeInput(true)
-    await openUrlsInTabs([url])
-    toast.info(
-      lang === 'zh-CN'
-        ? '已打开授权页，登录完成后扩展会自动接管同步'
-        : 'OAuth tab opened. Extension will complete sign-in automatically.'
-    )
+    if (typeof window !== 'undefined' && window.open) {
+      const popup = window.open(
+        startUrl,
+        'loomdeck-oauth',
+        'width=540,height=720,noopener=no'
+      )
+      if (popup) return
+    }
+    await openUrlsInTabs([startUrl])
   }
 
-  async function handleExchangeCode(codeValue = manualCode) {
-    if (!codeValue.trim() || busy) return
-    setBusy('code')
+  const handleExchangeCode = async (codeOverride?: string) => {
+    const code = (codeOverride ?? manualCode).trim()
+    if (!code) return
+    setBusy('oauth')
     try {
       const next = await exchangeOAuthCodeCloud({
         serverUrl: serverInput,
-        code: codeValue,
+        code,
       })
       queryClient.setQueryData(QUERY_KEYS.syncAccount, next)
       setManualCode('')
       setShowCodeInput(false)
       toast.success(
         lang === 'zh-CN'
-          ? `欢迎回来，${next.user?.name}`
-          : `Signed in as ${next.user?.name}`
+          ? `欢迎，${next.user?.name || ''}`
+          : `Welcome, ${next.user?.name || ''}`
       )
+      const pullRes = await pullWorkspaceFromCloud(next).catch(() => null)
+      if (pullRes?.hasRemote) {
+        await invalidateWorkspaceQueries()
+      }
+      setVersionsOpen(true)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '授权码无效')
+      toast.error(err instanceof Error ? err.message : '授权码兑换失败')
     } finally {
       setBusy(null)
     }
   }
 
-  async function handlePush(force = false) {
-    if (busy) return
+  const handlePush = async (force = false) => {
     setBusy('push')
     try {
       const res = await pushWorkspaceToCloud(account, {
@@ -277,65 +349,72 @@ export function CloudAccountPanel({
       })
       queryClient.setQueryData(QUERY_KEYS.syncAccount, res.account)
       toast.success(
-        lang === 'zh-CN'
-          ? `已推送到云端（v${res.revision} · ${res.summary.quickLinksCount} 快捷方式 / ${res.summary.groupsCount} 分组）`
-          : `Pushed v${res.revision} to cloud`
+        `已推送 v${res.revision}（${res.summary.quickLinksCount} 链接 · ${res.summary.groupsCount} 分组）`
       )
+      if (versionsOpen) {
+        void loadSnapshots()
+      }
     } catch (err) {
       await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.syncAccount })
-      const syncErr = err as Error & { code?: string; serverRevision?: number }
-      if (syncErr.code === 'REVISION_CONFLICT') {
-        toast.error(
-          lang === 'zh-CN'
-            ? `云端已有更新版本 v${syncErr.serverRevision}，请先点击「拉取云端」或「强制覆盖」`
-            : `Cloud has newer revision v${syncErr.serverRevision}`
-        )
+      const typed = err as Error & { code?: string }
+      if (typed.code === 'REVISION_CONFLICT') {
+        toast.error(typed.message, {
+          action: {
+            label: '强制覆盖',
+            onClick: () => void handlePush(true),
+          },
+        })
       } else {
-        toast.error(syncErr.message || '推送失败')
+        toast.error(typed.message || '推送失败')
       }
     } finally {
       setBusy(null)
     }
   }
 
-  async function handlePull(silent = false) {
-    if (busy) return
+  const handlePull = async (silent = false) => {
     setBusy('pull')
     try {
       const res = await pullWorkspaceFromCloud(account)
-      queryClient.setQueryData(QUERY_KEYS.syncAccount, res.account)
       if (!res.hasRemote) {
-        if (!silent) {
-          toast.info(
-            lang === 'zh-CN'
-              ? '云端尚无配置快照，请先推送当前本地配置'
-              : 'No cloud workspace yet. Push local data first.'
-          )
-        }
+        if (!silent) toast.info('云端尚无配置，请先推送')
         return
       }
-      await queryClient.invalidateQueries()
+      await invalidateWorkspaceQueries()
       if (!silent) {
-        toast.success(
-          lang === 'zh-CN'
-            ? `已从云端拉取 v${res.revision}（${res.restored?.quickLinksCount ?? 0} 快捷方式 / ${res.restored?.groupsCount ?? 0} 分组）`
-            : `Pulled v${res.revision} from cloud`
-        )
+        toast.success(`已拉取云端 v${res.revision}`)
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '拉取失败')
+      if (!silent) toast.error(err instanceof Error ? err.message : '拉取失败')
     } finally {
       setBusy(null)
     }
   }
 
-  async function handleRefreshProfile() {
-    if (busy) return
+  const handleRestoreSnapshot = async (snap: CloudSyncSnapshot) => {
+    setRestoringId(snap.id)
+    try {
+      const res = await restoreCloudSnapshot(account, snap.id)
+      queryClient.setQueryData(QUERY_KEYS.syncAccount, res.account)
+      await invalidateWorkspaceQueries()
+      toast.success(`已恢复 v${snap.revision}（新版本 v${res.revision}）`)
+      void loadSnapshots()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '恢复失败')
+    } finally {
+      setRestoringId(null)
+    }
+  }
+
+  const handleRefreshProfile = async () => {
     setBusy('refresh')
     try {
       const res = await refreshCloudProfile(account)
       queryClient.setQueryData(QUERY_KEYS.syncAccount, res.account)
-      toast.success(lang === 'zh-CN' ? '已刷新云端账号状态' : 'Profile refreshed')
+      if (versionsOpen) {
+        await loadSnapshots()
+      }
+      toast.success('已刷新')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '刷新失败')
     } finally {
@@ -343,15 +422,14 @@ export function CloudAccountPanel({
     }
   }
 
-  async function handleLogout() {
-    if (busy) return
+  const handleLogout = async () => {
     setBusy('logout')
     try {
       const reset = await logoutCloudAccount(account)
       queryClient.setQueryData(QUERY_KEYS.syncAccount, reset)
-      setEmbedOpen(false)
-      setEmbedUrl(null)
-      toast.success(lang === 'zh-CN' ? '已退出云端账号' : 'Signed out')
+      setVersionsOpen(false)
+      setSnapshots([])
+      toast.success(lang === 'zh-CN' ? '已退出登录' : 'Signed out')
     } finally {
       setBusy(null)
     }
@@ -365,8 +443,8 @@ export function CloudAccountPanel({
             <Cloud className='h-4 w-4 text-primary' />
             <span>
               {lang === 'zh-CN'
-                ? '登录同步（未注册邮箱自动创建）'
-                : 'Sign in to sync (auto-registers new email)'}
+                ? '已注册邮箱直接密码登录，新邮箱需验证码验证'
+                : 'Sign in with password, or verify code for new emails'}
             </span>
           </div>
           <Button
@@ -455,52 +533,107 @@ export function CloudAccountPanel({
           <Separator className='flex-1' />
         </div>
 
-        <form onSubmit={handleEmailAuth} className='flex flex-col gap-2 sm:flex-row sm:items-end'>
-          <div className='flex-1 space-y-1'>
-            <Label htmlFor='sync-email' className='text-xs'>
-              {lang === 'zh-CN' ? '邮箱' : 'Email'}
-            </Label>
-            <Input
-              id='sync-email'
-              type='email'
-              required
-              placeholder='you@example.com'
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className='h-8 text-xs'
-            />
+        <form onSubmit={handleEmailAuth} className='space-y-2.5'>
+          <div className='flex flex-col gap-2 sm:flex-row sm:items-end'>
+            <div className='flex-1 space-y-1'>
+              <Label htmlFor='sync-email' className='text-xs'>
+                {lang === 'zh-CN' ? '邮箱' : 'Email'}
+              </Label>
+              <Input
+                id='sync-email'
+                type='email'
+                required
+                placeholder='you@example.com'
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  if (needVerifyCode) {
+                    setNeedVerifyCode(false)
+                    setVerifyCode('')
+                    setDevCodeHint(null)
+                  }
+                }}
+                className='h-8 text-xs'
+              />
+            </div>
+            <div className='flex-1 space-y-1'>
+              <Label htmlFor='sync-password' className='text-xs'>
+                {lang === 'zh-CN' ? '密码' : 'Password'}
+              </Label>
+              <Input
+                id='sync-password'
+                type='password'
+                required
+                minLength={6}
+                placeholder={lang === 'zh-CN' ? '至少 6 位' : '6+ chars'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className='h-8 text-xs'
+              />
+            </div>
+            {!needVerifyCode && (
+              <Button
+                type='submit'
+                size='sm'
+                className='h-8 shrink-0 gap-1.5'
+                disabled={busy !== null}
+              >
+                {busy === 'email' && <Loader2 className='h-3.5 w-3.5 animate-spin' />}
+                <span>{lang === 'zh-CN' ? '继续' : 'Continue'}</span>
+              </Button>
+            )}
           </div>
-          <div className='flex-1 space-y-1'>
-            <Label htmlFor='sync-password' className='text-xs'>
-              {lang === 'zh-CN' ? '密码' : 'Password'}
-            </Label>
-            <Input
-              id='sync-password'
-              type='password'
-              required
-              minLength={6}
-              placeholder={lang === 'zh-CN' ? '至少 6 位' : '6+ chars'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className='h-8 text-xs'
-            />
-          </div>
-          <Button
-            type='submit'
-            size='sm'
-            className='h-8 shrink-0 gap-1.5'
-            disabled={busy !== null}
-          >
-            {busy === 'email' && <Loader2 className='h-3.5 w-3.5 animate-spin' />}
-            <span>{lang === 'zh-CN' ? '继续' : 'Continue'}</span>
-          </Button>
+
+          {needVerifyCode && (
+            <div className='space-y-1.5 rounded-lg border border-border/70 bg-muted/30 p-2.5'>
+              <div className='flex flex-wrap items-center gap-2'>
+                <Input
+                  value={verifyCode}
+                  onChange={(e) => setVerifyCode(e.target.value)}
+                  required
+                  maxLength={6}
+                  inputMode='numeric'
+                  placeholder={lang === 'zh-CN' ? '输入 6 位邮箱验证码' : '6-digit code'}
+                  className='h-8 flex-1 font-mono text-xs tracking-widest'
+                />
+                <Button
+                  type='button'
+                  size='sm'
+                  variant='outline'
+                  className='h-8 shrink-0 text-xs'
+                  disabled={sendingCode || cooldown > 0}
+                  onClick={() => void requestVerifyCode(email.trim())}
+                >
+                  {sendingCode
+                    ? '发送中…'
+                    : cooldown > 0
+                      ? `${cooldown}s`
+                      : '重新发送'}
+                </Button>
+                <Button
+                  type='submit'
+                  size='sm'
+                  className='h-8 shrink-0 gap-1.5 text-xs'
+                  disabled={busy !== null || verifyCode.trim().length < 6}
+                >
+                  {busy === 'email' && <Loader2 className='h-3.5 w-3.5 animate-spin' />}
+                  <span>{lang === 'zh-CN' ? '验证并注册' : 'Verify'}</span>
+                </Button>
+              </div>
+              {devCodeHint && (
+                <p className='font-mono text-[11px] text-muted-foreground'>
+                  本地测试验证码：{devCodeHint}
+                </p>
+              )}
+            </div>
+          )}
         </form>
       </div>
     )
   }
 
   return (
-    <div className='space-y-4'>
+    <div className='space-y-3.5'>
       <div className='space-y-3 rounded-xl border border-border/80 bg-background/70 p-4'>
         <div className='flex flex-wrap items-center justify-between gap-3'>
           <div className='flex min-w-0 items-center gap-3'>
@@ -531,13 +664,13 @@ export function CloudAccountPanel({
               <p className='truncate text-[11px] text-muted-foreground'>
                 {account.user?.email}
                 {account.lastSyncedAt
-                  ? ` · 上次同步 ${new Date(account.lastSyncedAt).toLocaleTimeString('zh-CN')}`
-                  : ' · 尚未推送'}
+                  ? ` · ${new Date(account.lastSyncedAt).toLocaleTimeString('zh-CN')}`
+                  : ''}
               </p>
             </div>
           </div>
 
-          <div className='flex items-center gap-1.5'>
+          <div className='flex items-center gap-1'>
             <Button
               type='button'
               size='sm'
@@ -545,7 +678,7 @@ export function CloudAccountPanel({
               className='h-8 px-2 text-xs'
               disabled={busy !== null}
               onClick={() => void handleRefreshProfile()}
-              title='刷新账号与分组配额'
+              title='刷新'
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${busy === 'refresh' ? 'animate-spin' : ''}`}
@@ -563,7 +696,7 @@ export function CloudAccountPanel({
               }
             >
               <ExternalLink className='h-3.5 w-3.5' />
-              <span>{lang === 'zh-CN' ? '管理控制台' : 'Console'}</span>
+              <span>{lang === 'zh-CN' ? '控制台' : 'Console'}</span>
             </Button>
             <Button
               type='button'
@@ -613,12 +746,12 @@ export function CloudAccountPanel({
             <Button
               type='button'
               size='sm'
-              variant={embedOpen ? 'secondary' : 'outline'}
+              variant={versionsOpen ? 'secondary' : 'outline'}
               className='h-8 gap-1.5 text-xs'
-              onClick={() => setEmbedOpen((v) => !v)}
+              onClick={() => setVersionsOpen((v) => !v)}
             >
-              <ScrollText className='h-3.5 w-3.5' />
-              <span>{lang === 'zh-CN' ? '日志与快照' : 'Logs'}</span>
+              <History className='h-3.5 w-3.5' />
+              <span>{lang === 'zh-CN' ? '版本列表' : 'Versions'}</span>
             </Button>
             <Button
               type='button'
@@ -714,7 +847,7 @@ export function CloudAccountPanel({
                   setBusy('test-morning')
                   try {
                     await sendTestDigestEmailCloud(account, 'morning')
-                    toast.success('已发送早 8 点测试待办提醒邮件')
+                    toast.success(`已发送早报至 ${account.user?.email}`)
                   } catch (err) {
                     toast.error(err instanceof Error ? err.message : '发送失败')
                   } finally {
@@ -723,7 +856,7 @@ export function CloudAccountPanel({
                 }}
               >
                 <Send className='h-3 w-3' />
-                测试早 8 点提醒
+                测试早报
               </Button>
               <Button
                 type='button'
@@ -735,7 +868,7 @@ export function CloudAccountPanel({
                   setBusy('test-evening')
                   try {
                     await sendTestDigestEmailCloud(account, 'evening')
-                    toast.success('已发送晚 9 点测试完成总结邮件')
+                    toast.success(`已发送晚报至 ${account.user?.email}`)
                   } catch (err) {
                     toast.error(err instanceof Error ? err.message : '发送失败')
                   } finally {
@@ -744,7 +877,7 @@ export function CloudAccountPanel({
                 }}
               >
                 <Send className='h-3 w-3' />
-                测试晚 9 点总结
+                测试晚报
               </Button>
             </div>
           </div>
@@ -760,64 +893,120 @@ export function CloudAccountPanel({
               className='h-6 px-2 text-[11px]'
               onClick={() => void handlePush(true)}
             >
-              强制覆盖云端
+              强制覆盖
             </Button>
           </div>
         )}
       </div>
 
-      {embedOpen && (
+      {versionsOpen && (
         <div className='overflow-hidden rounded-xl border border-border/80 bg-card/70'>
           <div className='flex items-center justify-between border-b border-border/60 px-3.5 py-2 text-xs'>
-            <span className='font-medium text-foreground'>
-              {lang === 'zh-CN' ? '个人日志与快照' : 'Logs & Snapshots'}
-            </span>
-            <span className='font-mono text-[10px] text-muted-foreground'>
-              {new URL(normalizeServerUrl(account.serverUrl)).host}/embed
-            </span>
-          </div>
-          {loadingEmbed ? (
-            <div className='flex h-[420px] items-center justify-center gap-2 text-xs text-muted-foreground'>
-              <Loader2 className='h-4 w-4 animate-spin' />
-              <span>{lang === 'zh-CN' ? '正在连接…' : 'Connecting…'}</span>
+            <div className='flex items-center gap-2 font-medium text-foreground'>
+              <History className='h-3.5 w-3.5 text-primary' />
+              <span>{lang === 'zh-CN' ? '云端版本列表' : 'Version History'}</span>
+              {snapshots.length > 0 && (
+                <span className='font-mono text-[11px] font-normal text-muted-foreground'>
+                  ({snapshots.length})
+                </span>
+              )}
             </div>
-          ) : !embedUrl ? (
-            <div className='flex h-[240px] flex-col items-center justify-center gap-2.5 text-xs text-muted-foreground'>
-              <span>
-                {lang === 'zh-CN'
-                  ? '无法加载内嵌日志（请检查网络或重新登录）'
-                  : 'Unable to load embedded logs'}
-              </span>
+            <Button
+              type='button'
+              size='sm'
+              variant='ghost'
+              className='h-6 gap-1 px-2 text-[11px] text-muted-foreground'
+              disabled={loadingSnapshots}
+              onClick={() => void loadSnapshots()}
+            >
+              <RefreshCw
+                className={`h-3 w-3 ${loadingSnapshots ? 'animate-spin' : ''}`}
+              />
+              <span>{lang === 'zh-CN' ? '刷新' : 'Refresh'}</span>
+            </Button>
+          </div>
+
+          {loadingSnapshots && snapshots.length === 0 ? (
+            <div className='flex h-36 items-center justify-center gap-2 text-xs text-muted-foreground'>
+              <Loader2 className='h-4 w-4 animate-spin' />
+              <span>{lang === 'zh-CN' ? '加载版本列表…' : 'Loading…'}</span>
+            </div>
+          ) : snapshotsError ? (
+            <div className='flex h-36 flex-col items-center justify-center gap-2 text-xs text-muted-foreground'>
+              <span>{snapshotsError}</span>
               <Button
                 type='button'
                 size='sm'
                 variant='outline'
                 className='h-7 text-xs'
-                onClick={() => {
-                  setLoadingEmbed(true)
-                  createEmbedPortalUrl(account, {
-                    theme: isDark ? 'dark' : 'light',
-                    tab: 'logs',
-                  })
-                    .then((url) => setEmbedUrl(url))
-                    .catch((err) =>
-                      toast.error(
-                        err instanceof Error ? err.message : '加载失败'
-                      )
-                    )
-                    .finally(() => setLoadingEmbed(false))
-                }}
+                onClick={() => void loadSnapshots()}
               >
-                {lang === 'zh-CN' ? '重试' : 'Retry'}
+                重试
               </Button>
             </div>
+          ) : snapshots.length === 0 ? (
+            <div className='py-10 text-center text-xs text-muted-foreground'>
+              {lang === 'zh-CN'
+                ? '暂无历史版本，点击「推送」即可保存云端快照'
+                : 'No versions yet. Click Push to save your first snapshot.'}
+            </div>
           ) : (
-            <iframe
-              src={embedUrl}
-              title='LoomDeck Cloud Embedded Portal'
-              className='h-[480px] w-full border-0 bg-background'
-              sandbox='allow-scripts allow-same-origin allow-forms allow-popups'
-            />
+            <div className='max-h-[320px] divide-y divide-border/60 overflow-y-auto'>
+              {snapshots.map((snap) => {
+                const isCurrent = snap.revision === account.revision
+                const isRestoring = restoringId === snap.id
+                return (
+                  <div
+                    key={snap.id}
+                    className='flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-muted/35'
+                  >
+                    <div className='min-w-0 space-y-0.5'>
+                      <div className='flex flex-wrap items-center gap-1.5'>
+                        <Badge
+                          variant={isCurrent ? 'default' : 'secondary'}
+                          className='h-5 font-mono text-[10px]'
+                        >
+                          v{snap.revision}
+                        </Badge>
+                        <Badge variant='outline' className='h-5 text-[10px]'>
+                          {SOURCE_LABELS[snap.source] || snap.source}
+                        </Badge>
+                        {isCurrent && (
+                          <span className='text-[10px] font-medium text-primary'>
+                            当前版本
+                          </span>
+                        )}
+                        <span className='text-[11px] text-muted-foreground'>
+                          {snap.summary?.quickLinksCount ?? 0} 链接 ·{' '}
+                          {snap.summary?.groupsCount ?? 0} 分组 ·{' '}
+                          {snap.summary?.todosCount ?? 0} 待办
+                        </span>
+                      </div>
+                      <div className='truncate text-[11px] text-muted-foreground'>
+                        {new Date(snap.createdAt).toLocaleString('zh-CN')} ·{' '}
+                        {snap.deviceName} · {formatSnapshotBytes(snap.sizeBytes)}
+                      </div>
+                    </div>
+
+                    <Button
+                      type='button'
+                      size='sm'
+                      variant='outline'
+                      className='h-7 shrink-0 gap-1 px-2 text-[11px]'
+                      disabled={restoringId !== null}
+                      onClick={() => void handleRestoreSnapshot(snap)}
+                    >
+                      {isRestoring ? (
+                        <Loader2 className='h-3 w-3 animate-spin' />
+                      ) : (
+                        <RotateCcw className='h-3 w-3' />
+                      )}
+                      <span>{lang === 'zh-CN' ? '恢复' : 'Restore'}</span>
+                    </Button>
+                  </div>
+                )
+              })}
+            </div>
           )}
         </div>
       )}
