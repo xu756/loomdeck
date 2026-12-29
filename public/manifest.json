@@ -29,7 +29,9 @@
     "https://gh-proxy.com/*",
     "https://gh-proxy.org/*",
     "https://v4.gh-proxy.org/*",
-    "https://v6.gh-proxy.org/*"
+    "https://v6.gh-proxy.org/*",
+    "https://loomdeck.xu756.top/*",
+    "https://cdn.xu756.top/*"
   ],
   "chrome_url_overrides": {
     "newtab": "index.html"
@@ -42,6 +44,15 @@
     {
       "matches": ["https://github.com/*", "https://gist.github.com/*"],
       "js": ["content/github-accelerator.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://arxiv.org/abs/*",
+        "https://huggingface.co/*",
+        "https://hub.docker.com/*"
+      ],
+      "js": ["content/research-helper.js"],
       "run_at": "document_idle"
     }
   ],

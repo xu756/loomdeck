@@ -13,18 +13,24 @@ import {
   getAcceleratorHistory,
   getAcceleratorSettings,
   getManualGroups,
+  getQuickLinkGroups,
   getQuickLinks,
+  getReadingQueue,
   getSavedSessions,
   getSearchSettings,
+  getSyncAccount,
   getThemeSettings,
   getTodos,
   queryOpenTabs,
   saveAcceleratorHistory,
   saveAcceleratorSettings,
   saveManualGroups,
+  saveQuickLinkGroups,
   saveQuickLinks,
+  saveReadingQueue,
   saveSavedSessions,
   saveSearchSettings,
+  saveSyncAccount,
   saveThemeSettings,
   saveTodos,
   sleepTabs,
@@ -32,13 +38,17 @@ import {
   subscribeStorageChanges,
   subscribeTabRuntimeEvents,
 } from '@/lib/chrome-adapter'
+import { pushWorkspaceToCloud } from '@/lib/cloud-sync'
 import type {
   AcceleratorHistoryItem,
   AcceleratorSettings,
   ManualGroup,
   QuickLink,
+  QuickLinkGroup,
+  ReadingItem,
   SavedSession,
   SearchSettings,
+  SyncAccountState,
   ThemeSettings,
   TodoItem,
 } from '@/types'
@@ -51,9 +61,37 @@ export const QUERY_KEYS = {
   theme: ['theme-settings'] as const,
   search: ['search-settings'] as const,
   quickLinks: ['quick-links'] as const,
+  quickLinkGroups: ['quick-link-groups'] as const,
   savedSessions: ['saved-sessions'] as const,
   manualGroups: ['manual-groups'] as const,
   todos: ['todos'] as const,
+  readingQueue: ['reading-queue'] as const,
+  syncAccount: ['sync-account'] as const,
+}
+
+let autoSyncTimer: ReturnType<typeof setTimeout> | null = null
+
+export function scheduleCloudAutoSync(
+  onComplete?: (next: SyncAccountState) => void
+) {
+  if (autoSyncTimer) clearTimeout(autoSyncTimer)
+  autoSyncTimer = setTimeout(() => {
+    void (async () => {
+      const account = await getSyncAccount()
+      if (account.status !== 'connected' || !account.autoSync || !account.token) {
+        return
+      }
+      try {
+        const res = await pushWorkspaceToCloud(account, {
+          source: 'auto',
+          force: false,
+        })
+        onComplete?.(res.account)
+      } catch {
+        // Silent background error; reflected in syncAccount.lastError
+      }
+    })()
+  }, 2500)
 }
 
 export function useChromeLiveSync() {
@@ -73,6 +111,9 @@ export function useChromeLiveSync() {
       if (changedKeys.includes(STORAGE_KEYS.quickLinks)) {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.quickLinks })
       }
+      if (changedKeys.includes(STORAGE_KEYS.quickLinkGroups)) {
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.quickLinkGroups })
+      }
       if (changedKeys.includes(STORAGE_KEYS.savedSessions)) {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.savedSessions })
       }
@@ -81,6 +122,12 @@ export function useChromeLiveSync() {
       }
       if (changedKeys.includes(STORAGE_KEYS.todos)) {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.todos })
+      }
+      if (changedKeys.includes(STORAGE_KEYS.readingQueue)) {
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.readingQueue })
+      }
+      if (changedKeys.includes(STORAGE_KEYS.syncAccount)) {
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.syncAccount })
       }
     })
 
@@ -207,6 +254,9 @@ export function useUpdateAcceleratorMutation() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.accelerator })
+      scheduleCloudAutoSync((acc) =>
+        queryClient.setQueryData(QUERY_KEYS.syncAccount, acc)
+      )
     },
   })
 }
@@ -229,6 +279,9 @@ export function useUpdateThemeMutation() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.theme })
+      scheduleCloudAutoSync((acc) =>
+        queryClient.setQueryData(QUERY_KEYS.syncAccount, acc)
+      )
     },
   })
 }
@@ -251,6 +304,9 @@ export function useUpdateSearchMutation() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.search })
+      scheduleCloudAutoSync((acc) =>
+        queryClient.setQueryData(QUERY_KEYS.syncAccount, acc)
+      )
     },
   })
 }
@@ -273,6 +329,34 @@ export function useSaveQuickLinksMutation() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.quickLinks })
+      scheduleCloudAutoSync((acc) =>
+        queryClient.setQueryData(QUERY_KEYS.syncAccount, acc)
+      )
+    },
+  })
+}
+
+export function useQuickLinkGroupsQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.quickLinkGroups,
+    queryFn: getQuickLinkGroups,
+    staleTime: Infinity,
+  })
+}
+
+export function useSaveQuickLinkGroupsMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (next: QuickLinkGroup[]) => saveQuickLinkGroups(next),
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.quickLinkGroups })
+      queryClient.setQueryData(QUERY_KEYS.quickLinkGroups, next)
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.quickLinkGroups })
+      scheduleCloudAutoSync((acc) =>
+        queryClient.setQueryData(QUERY_KEYS.syncAccount, acc)
+      )
     },
   })
 }
@@ -295,6 +379,9 @@ export function useSaveSessionsMutation() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.savedSessions })
+      scheduleCloudAutoSync((acc) =>
+        queryClient.setQueryData(QUERY_KEYS.syncAccount, acc)
+      )
     },
   })
 }
@@ -317,6 +404,9 @@ export function useSaveManualGroupsMutation() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.manualGroups })
+      scheduleCloudAutoSync((acc) =>
+        queryClient.setQueryData(QUERY_KEYS.syncAccount, acc)
+      )
     },
   })
 }
@@ -339,6 +429,34 @@ export function useSaveTodosMutation() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.todos })
+      scheduleCloudAutoSync((acc) =>
+        queryClient.setQueryData(QUERY_KEYS.syncAccount, acc)
+      )
+    },
+  })
+}
+
+export function useReadingQueueQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.readingQueue,
+    queryFn: getReadingQueue,
+    staleTime: Infinity,
+  })
+}
+
+export function useSaveReadingQueueMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (next: ReadingItem[]) => saveReadingQueue(next),
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.readingQueue })
+      queryClient.setQueryData(QUERY_KEYS.readingQueue, next)
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.readingQueue })
+      scheduleCloudAutoSync((acc) =>
+        queryClient.setQueryData(QUERY_KEYS.syncAccount, acc)
+      )
     },
   })
 }
@@ -364,6 +482,28 @@ export function useSaveAcceleratorHistoryMutation() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.acceleratorHistory })
+    },
+  })
+}
+
+export function useSyncAccountQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.syncAccount,
+    queryFn: getSyncAccount,
+    staleTime: Infinity,
+  })
+}
+
+export function useSaveSyncAccountMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (next: SyncAccountState) => saveSyncAccount(next),
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.syncAccount })
+      queryClient.setQueryData(QUERY_KEYS.syncAccount, next)
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.syncAccount })
     },
   })
 }

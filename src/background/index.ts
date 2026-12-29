@@ -281,6 +281,72 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
       return true
     }
 
+    if (
+      message?.action === 'download-named-file' &&
+      typeof message.url === 'string'
+    ) {
+      ;(async () => {
+        try {
+          await chrome.downloads.download({
+            url: message.url,
+            filename:
+              typeof message.filename === 'string' && message.filename
+                ? message.filename
+                : undefined,
+            conflictAction: 'uniquify',
+          })
+          sendResponse({ ok: true })
+        } catch {
+          sendResponse({ ok: false })
+        }
+      })()
+      return true
+    }
+
+    if (message?.action === 'save-reading-item' && message.item?.url) {
+      ;(async () => {
+        try {
+          const stored = await chrome.storage.local.get(
+            STORAGE_KEYS.readingQueue
+          )
+          const list = Array.isArray(stored[STORAGE_KEYS.readingQueue])
+            ? (stored[STORAGE_KEYS.readingQueue] as Array<{ url: string }>)
+            : []
+          if (!list.some((entry) => entry.url === message.item.url)) {
+            const next = [
+              {
+                id: `read_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+                title: String(message.item.title || message.item.url).slice(
+                  0,
+                  180
+                ),
+                url: String(message.item.url),
+                kind:
+                  message.item.kind === 'paper' || message.item.kind === 'repo'
+                    ? message.item.kind
+                    : 'article',
+                meta:
+                  typeof message.item.meta === 'string'
+                    ? message.item.meta
+                    : undefined,
+                note: '',
+                done: false,
+                createdAt: Date.now(),
+              },
+              ...list,
+            ]
+            await chrome.storage.local.set({
+              [STORAGE_KEYS.readingQueue]: next,
+            })
+          }
+          sendResponse({ ok: true })
+        } catch {
+          sendResponse({ ok: false })
+        }
+      })()
+      return true
+    }
+
     return false
   })
 }
@@ -383,7 +449,11 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
   chrome.tabs.onRemoved?.addListener(() => {
     void notifyDashboardTabs('tabs.onRemoved')
   })
-  chrome.tabs.onUpdated?.addListener((_tabId, changeInfo) => {
+  chrome.tabs.onUpdated?.addListener((tabId, changeInfo, tab) => {
+    const urlStr = changeInfo.url || tab?.url || ''
+    if (urlStr.includes('/auth/extension-done') && urlStr.includes('code=')) {
+      void handleExtensionOAuthCallbackTab(tabId, urlStr)
+    }
     if (
       changeInfo.status === 'complete' ||
       changeInfo.title ||
@@ -392,4 +462,74 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
       void notifyDashboardTabs('tabs.onUpdated')
     }
   })
+}
+
+const processedOAuthCodes = new Set<string>()
+
+async function handleExtensionOAuthCallbackTab(tabId: number, rawUrl: string) {
+  try {
+    const parsed = new URL(rawUrl)
+    const code = parsed.searchParams.get('code')?.trim()
+    if (!code || processedOAuthCodes.has(code)) return
+    processedOAuthCodes.add(code)
+
+    const stored = await chrome.storage.local.get(STORAGE_KEYS.syncAccount)
+    const current = (stored[STORAGE_KEYS.syncAccount] ?? {}) as Record<
+      string,
+      unknown
+    >
+    const expectedOrigin = new URL(
+      typeof current.serverUrl === 'string' && current.serverUrl
+        ? current.serverUrl
+        : 'https://loomdeck.xu756.top'
+    ).origin
+
+    if (parsed.origin !== expectedOrigin) return
+
+    const provider = parsed.searchParams.get('provider') || 'github'
+    const version = chrome.runtime?.getManifest?.()?.version || '2.2.0'
+    const res = await fetch(`${expectedOrigin}/api/ext/auth/exchange`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-LoomDeck-Device': 'Chrome 扩展',
+        'X-LoomDeck-Version': version,
+      },
+      body: JSON.stringify({
+        code,
+        deviceName: 'Chrome 扩展',
+        extensionVersion: version,
+      }),
+    })
+
+    if (!res.ok) return
+    const json = (await res.json().catch(() => null)) as {
+      token?: string
+      user?: unknown
+      provider?: string
+    } | null
+    if (!json?.token || !json?.user) return
+
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.syncAccount]: {
+        serverUrl: expectedOrigin,
+        autoSync: true,
+        revision: 0,
+        ...current,
+        provider:
+          json.provider === 'google' || provider === 'google'
+            ? 'google'
+            : 'github',
+        status: 'connected',
+        token: json.token,
+        user: json.user,
+        lastError: undefined,
+      },
+    })
+
+    // 自动关闭 OAuth 回调页，让用户无感回到 LoomDeck
+    await chrome.tabs.remove(tabId).catch(() => {})
+  } catch (err) {
+    console.warn('[loomdeck bg] OAuth callback exchange failed:', err)
+  }
 }

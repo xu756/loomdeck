@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { FolderPlus, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -12,11 +12,20 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   useBookmarksTreeQuery,
   useOpenTabsQuery,
+  useQuickLinkGroupsQuery,
   useQuickLinksQuery,
+  useSaveQuickLinkGroupsMutation,
   useSaveQuickLinksMutation,
   useThemeSettingsQuery,
 } from '@/hooks/use-harbor-data'
@@ -30,19 +39,25 @@ import {
   extractHostname,
   normalizeExternalUrl,
 } from '@/lib/utils'
-import type { QuickLink } from '@/types'
+import type { QuickLink, QuickLinkGroup } from '@/types'
 
 export function QuickLinksPanel() {
   const { data: theme = DEFAULT_THEME_SETTINGS } = useThemeSettingsQuery()
   const { data: links = [] } = useQuickLinksQuery()
+  const { data: groups = [] } = useQuickLinkGroupsQuery()
   const { data: tabsData } = useOpenTabsQuery()
   const { data: bookmarkTree = [] } = useBookmarksTreeQuery()
   const saveLinks = useSaveQuickLinksMutation()
+  const saveGroups = useSaveQuickLinkGroupsMutation()
 
+  const [activeGroupId, setActiveGroupId] = useState<string>('all')
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [groupDialogOpen, setGroupDialogOpen] = useState(false)
+  const [newGroupName, setNewGroupName] = useState('')
   const [editingLink, setEditingLink] = useState<QuickLink | null>(null)
   const [urlInput, setUrlInput] = useState('')
   const [titleInput, setTitleInput] = useState('')
+  const [linkGroupId, setLinkGroupId] = useState<string>('none')
   const [iconType, setIconType] = useState<'site' | 'emoji'>('site')
   const [emojiInput, setEmojiInput] = useState('')
   const [bookmarkFilter, setBookmarkFilter] = useState('')
@@ -53,6 +68,20 @@ export function QuickLinksPanel() {
     (tab) => !isInternalExtensionUrl(tab.url)
   )
   const tilePx = Math.max(48, Math.min(64, theme.iconSize + 8))
+
+  const orderedGroups = useMemo(
+    () => [...groups].sort((a, b) => a.order - b.order),
+    [groups]
+  )
+
+  const visibleLinks = useMemo(() => {
+    if (activeGroupId === 'all') return links
+    if (activeGroupId === 'ungrouped') {
+      const validIds = new Set(groups.map((g) => g.id))
+      return links.filter((l) => !l.groupId || !validIds.has(l.groupId))
+    }
+    return links.filter((l) => l.groupId === activeGroupId)
+  }, [links, groups, activeGroupId])
 
   const filteredBookmarks = useMemo(() => {
     const q = bookmarkFilter.trim().toLowerCase()
@@ -70,6 +99,11 @@ export function QuickLinksPanel() {
     setEditingLink(null)
     setUrlInput('')
     setTitleInput('')
+    setLinkGroupId(
+      activeGroupId !== 'all' && activeGroupId !== 'ungrouped'
+        ? activeGroupId
+        : 'none'
+    )
     setIconType('site')
     setEmojiInput('')
     setBookmarkFilter('')
@@ -80,6 +114,7 @@ export function QuickLinksPanel() {
     setEditingLink(link)
     setUrlInput(link.url)
     setTitleInput(link.title)
+    setLinkGroupId(link.groupId || 'none')
     setIconType(link.iconType === 'emoji' ? 'emoji' : 'site')
     setEmojiInput(link.iconType === 'emoji' ? link.iconValue || '' : '')
     setDialogOpen(true)
@@ -96,6 +131,7 @@ export function QuickLinksPanel() {
       url: normalized,
       iconType,
       iconValue: iconType === 'emoji' ? emojiInput.trim() || '🔖' : undefined,
+      groupId: linkGroupId === 'none' ? undefined : linkGroupId,
     }
 
     const next = editingLink
@@ -113,11 +149,16 @@ export function QuickLinksPanel() {
       )
       return
     }
+    const targetGroup =
+      activeGroupId !== 'all' && activeGroupId !== 'ungrouped'
+        ? activeGroupId
+        : undefined
     const next: QuickLink = {
       id: createId('ql'),
       title: itemTitle.slice(0, 22) || extractHostname(itemUrl),
       url: itemUrl,
       iconType: 'site',
+      groupId: targetGroup,
     }
     saveLinks.mutate([...links, next])
     setDialogOpen(false)
@@ -142,13 +183,87 @@ export function QuickLinksPanel() {
     setDragId(null)
   }
 
+  const handleAddGroup = (e: React.FormEvent) => {
+    e.preventDefault()
+    const name = newGroupName.trim()
+    if (!name) return
+    const next: QuickLinkGroup = {
+      id: createId('qlg'),
+      name: name.slice(0, 24),
+      order: orderedGroups.length,
+    }
+    saveGroups.mutate([...orderedGroups, next])
+    setNewGroupName('')
+    setActiveGroupId(next.id)
+    toast.success(lang === 'zh-CN' ? `已新建分组「${next.name}」` : `Group "${next.name}" created`)
+  }
+
+  const handleRemoveGroup = (id: string) => {
+    saveGroups.mutate(orderedGroups.filter((g) => g.id !== id))
+    saveLinks.mutate(
+      links.map((l) => (l.groupId === id ? { ...l, groupId: undefined } : l))
+    )
+    if (activeGroupId === id) setActiveGroupId('all')
+    toast.success(lang === 'zh-CN' ? '已删除分组（链接已保留）' : 'Group removed')
+  }
+
   return (
     <section
       aria-label={t(lang, 'quickLinksTitle')}
-      className='mx-auto w-full max-w-2xl'
+      className='mx-auto w-full max-w-2xl space-y-4'
     >
+      {/* Quiet quick-link group filter bar */}
+      <div className='flex flex-wrap items-center justify-center gap-1.5'>
+        <button
+          type='button'
+          onClick={() => setActiveGroupId('all')}
+          className={cn(
+            'inline-flex h-7 items-center gap-1 rounded-full border px-3 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            activeGroupId === 'all'
+              ? 'border-border bg-card text-foreground shadow-2xs'
+              : 'border-transparent bg-transparent text-muted-foreground hover:bg-card/50 hover:text-foreground'
+          )}
+        >
+          <span>{lang === 'zh-CN' ? '全部' : 'All'}</span>
+          <span className='font-mono text-[10px] opacity-65'>{links.length}</span>
+        </button>
+
+        {orderedGroups.map((grp) => {
+          const count = links.filter((l) => l.groupId === grp.id).length
+          const active = activeGroupId === grp.id
+          return (
+            <button
+              key={grp.id}
+              type='button'
+              onClick={() => setActiveGroupId(grp.id)}
+              className={cn(
+                'inline-flex h-7 items-center gap-1 rounded-full border px-3 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                active
+                  ? 'border-border bg-card text-foreground shadow-2xs'
+                  : 'border-transparent bg-transparent text-muted-foreground hover:bg-card/50 hover:text-foreground'
+              )}
+            >
+              <span>{grp.name}</span>
+              {count > 0 && (
+                <span className='font-mono text-[10px] opacity-65'>{count}</span>
+              )}
+            </button>
+          )
+        })}
+
+        <button
+          type='button'
+          onClick={() => setGroupDialogOpen(true)}
+          aria-label={lang === 'zh-CN' ? '管理快捷方式分组' : 'Manage groups'}
+          className='inline-flex h-7 items-center gap-1 rounded-full border border-dashed border-border/80 px-2.5 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+        >
+          <FolderPlus className='h-3 w-3' />
+          <span>{lang === 'zh-CN' ? '分组' : 'Groups'}</span>
+        </button>
+      </div>
+
       <div className='grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-5 md:grid-cols-6'>
-        {links.map((link) => {
+        {visibleLinks.map((link) => {
           const initial = (link.title || extractHostname(link.url))
             .charAt(0)
             .toUpperCase()
@@ -251,6 +366,7 @@ export function QuickLinksPanel() {
         </button>
       </div>
 
+      {/* Add / Edit Quick Link Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>
           <DialogHeader>
@@ -295,18 +411,41 @@ export function QuickLinksPanel() {
                     required
                   />
                 </div>
-                <div className='space-y-1.5'>
-                  <Label htmlFor='ql-title'>
-                    {lang === 'zh-CN' ? '名称' : 'Label'}
-                  </Label>
-                  <Input
-                    id='ql-title'
-                    value={titleInput}
-                    onChange={(e) => setTitleInput(e.target.value)}
-                    placeholder={
-                      lang === 'zh-CN' ? '留空自动使用域名' : 'Optional label'
-                    }
-                  />
+                <div className='grid grid-cols-2 gap-2.5'>
+                  <div className='space-y-1.5'>
+                    <Label htmlFor='ql-title'>
+                      {lang === 'zh-CN' ? '名称' : 'Label'}
+                    </Label>
+                    <Input
+                      id='ql-title'
+                      value={titleInput}
+                      onChange={(e) => setTitleInput(e.target.value)}
+                      placeholder={
+                        lang === 'zh-CN' ? '留空自动使用域名' : 'Optional label'
+                      }
+                    />
+                  </div>
+                  <div className='space-y-1.5'>
+                    <Label>{lang === 'zh-CN' ? '所属分组' : 'Group'}</Label>
+                    <Select
+                      value={linkGroupId}
+                      onValueChange={(v) => setLinkGroupId(v ?? 'none')}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value='none'>
+                          {lang === 'zh-CN' ? '未分组' : 'Ungrouped'}
+                        </SelectItem>
+                        {orderedGroups.map((g) => (
+                          <SelectItem key={g.id} value={g.id}>
+                            {g.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
                 <div className='space-y-1.5'>
                   <Label>{lang === 'zh-CN' ? '图标' : 'Icon'}</Label>
@@ -438,6 +577,70 @@ export function QuickLinksPanel() {
               </TabsContent>
             )}
           </Tabs>
+        </DialogContent>
+      </Dialog>
+
+      {/* Quick Link Group Manager Dialog */}
+      <Dialog open={groupDialogOpen} onOpenChange={setGroupDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {lang === 'zh-CN' ? '管理快捷方式分组' : 'Quick link groups'}
+            </DialogTitle>
+            <DialogDescription>
+              {lang === 'zh-CN'
+                ? '分组配置会自动纳入云同步与本地 JSON 备份。'
+                : 'Groups are included in cloud sync and local backups.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleAddGroup} className='flex gap-2'>
+            <Input
+              value={newGroupName}
+              onChange={(e) => setNewGroupName(e.target.value)}
+              placeholder={
+                lang === 'zh-CN' ? '新建分组名称，如：AI 工具' : 'New group name'
+              }
+              maxLength={24}
+              className='h-9 text-xs'
+            />
+            <Button type='submit' size='sm' className='h-9 shrink-0'>
+              {lang === 'zh-CN' ? '新建' : 'Add'}
+            </Button>
+          </form>
+
+          <div className='max-h-56 space-y-1.5 overflow-y-auto'>
+            {orderedGroups.length === 0 ? (
+              <p className='py-6 text-center text-xs text-muted-foreground'>
+                {lang === 'zh-CN' ? '暂无自定义分组' : 'No custom groups yet'}
+              </p>
+            ) : (
+              orderedGroups.map((g) => {
+                const count = links.filter((l) => l.groupId === g.id).length
+                return (
+                  <div
+                    key={g.id}
+                    className='flex items-center justify-between rounded-lg border border-border/70 px-3 py-2 text-xs'
+                  >
+                    <div className='flex items-center gap-2'>
+                      <span className='font-medium'>{g.name}</span>
+                      <span className='font-mono text-[10px] text-muted-foreground'>
+                        {count}
+                      </span>
+                    </div>
+                    <button
+                      type='button'
+                      onClick={() => handleRemoveGroup(g.id)}
+                      aria-label={`Remove ${g.name}`}
+                      className='rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-destructive cursor-pointer'
+                    >
+                      <X className='h-3.5 w-3.5' />
+                    </button>
+                  </div>
+                )
+              })
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </section>

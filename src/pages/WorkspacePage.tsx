@@ -25,6 +25,7 @@ import { getDateDisplay, getGreeting } from '@/lib/i18n'
 import {
   DEFAULT_SEARCH_SETTINGS,
   getSearchEngine,
+  parseBangSearchQuery,
   SEARCH_ENGINES,
 } from '@/lib/search-engines'
 import { cn } from '@/lib/utils'
@@ -276,9 +277,28 @@ export function WorkspacePage() {
             )}
           </form>
 
-          {/* Quiet Gemini-style Engine Switcher Rail */}
+          {(() => {
+            const bang = parseBangSearchQuery(query)
+            if (!bang) return null
+            return (
+              <div className='flex justify-center'>
+                <span className='inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/8 px-3 py-0.5 text-[11px] font-medium text-primary'>
+                  <span>
+                    {lang === 'zh-CN'
+                      ? `回车将直达 ${bang.label}：`
+                      : `Enter → ${bang.label}:`}
+                  </span>
+                  <span className='max-w-[260px] truncate font-mono'>
+                    {bang.cleanQuery}
+                  </span>
+                </span>
+              </div>
+            )
+          })()}
+
+          {/* Quiet Gemini-style Engine Switcher Rail (top 8 dev & research engines; full list in dropdown) */}
           <div className='flex flex-wrap items-center justify-center gap-1'>
-            {SEARCH_ENGINES.map((engine) => {
+            {SEARCH_ENGINES.slice(0, 8).map((engine) => {
               const active = searchSettings.activeEngineId === engine.id
               return (
                 <button

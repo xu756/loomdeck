@@ -64,6 +64,33 @@ async function buildExtension() {
     },
   })
 
+  // 4. Build arXiv / Hugging Face / Docker Hub helper content script as single IIFE bundle
+  await build({
+    configFile: false,
+    resolve: {
+      alias: {
+        '@': path.resolve(rootDir, 'src'),
+      },
+    },
+    publicDir: false,
+    build: {
+      outDir: path.resolve(rootDir, 'dist/content'),
+      emptyOutDir: false,
+      sourcemap: false,
+      lib: {
+        entry: path.resolve(rootDir, 'src/content/research-helper.ts'),
+        name: 'LoomDeckResearchHelper',
+        formats: ['iife'],
+        fileName: () => 'research-helper.js',
+      },
+      rollupOptions: {
+        output: {
+          codeSplitting: true,
+        },
+      },
+    },
+  })
+
   console.log('\n[loomdeck] Extension build complete -> dist/')
 }
 

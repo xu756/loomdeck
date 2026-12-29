@@ -39,16 +39,22 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
+import { CloudAccountPanel } from '@/components/workspace/CloudAccountPanel'
 import {
   useAcceleratorSettingsQuery,
   useSearchSettingsQuery,
+  useSyncAccountQuery,
   useThemeSettingsQuery,
   useUpdateAcceleratorMutation,
   useUpdateSearchMutation,
   useUpdateThemeMutation,
 } from '@/hooks/use-harbor-data'
 import { buildWorkspaceBackup, restoreWorkspaceBackup } from '@/lib/backup'
-import { DEFAULT_THEME_SETTINGS } from '@/lib/chrome-adapter'
+import {
+  DEFAULT_SYNC_ACCOUNT,
+  DEFAULT_THEME_SETTINGS,
+} from '@/lib/chrome-adapter'
+import { uploadWallpaperToCloud } from '@/lib/cloud-sync'
 import {
   DEFAULT_ACCELERATOR_SETTINGS,
   getAllProxyNodes,
@@ -72,6 +78,7 @@ export function SettingsPage() {
   const { data: accel = DEFAULT_ACCELERATOR_SETTINGS } =
     useAcceleratorSettingsQuery()
   const { data: search = DEFAULT_SEARCH_SETTINGS } = useSearchSettingsQuery()
+  const { data: syncAccount = DEFAULT_SYNC_ACCOUNT } = useSyncAccountQuery()
 
   const updateTheme = useUpdateThemeMutation()
   const updateAccel = useUpdateAcceleratorMutation()
@@ -165,6 +172,24 @@ export function SettingsPage() {
     const file = e.target.files?.[0]
     if (!file) return
     try {
+      if (syncAccount.status === 'connected' && syncAccount.token) {
+        try {
+          const uploaded = await uploadWallpaperToCloud(syncAccount, file)
+          patchTheme({
+            backgroundImage: uploaded.url,
+            backgroundPreset: 'none',
+          })
+          setBgUrlInput(uploaded.url)
+          toast.success(
+            lang === 'zh-CN'
+              ? '壁纸已上传至 R2（cdn.xu756.top）并应用'
+              : 'Wallpaper uploaded to R2 & applied'
+          )
+          return
+        } catch {
+          // 失败时自动回退本地压缩，不阻塞用户体验
+        }
+      }
       const dataUrl = await compressWallpaperFile(file)
       patchTheme({ backgroundImage: dataUrl, backgroundPreset: 'none' })
       setBgUrlInput('')
@@ -1261,34 +1286,48 @@ export function SettingsPage() {
                       <Cloud className='h-4 w-4 text-primary' />
                       <span>
                         {lang === 'zh-CN'
-                          ? '数据备份与云同步'
-                          : 'Backup & Cloud Sync'}
+                          ? '账号云同步与数据备份'
+                          : 'Cloud Sync & Backup'}
                       </span>
                     </CardTitle>
                     <CardDescription className='mt-1'>
                       {lang === 'zh-CN'
-                        ? '当前为纯静态本地运行；已预留标准化 Schema v2 备份结构，后续配置后端即可无缝接入 GitHub / Google 登录同步。'
-                        : 'Currently running 100% locally. Standard v2 sync schema is ready for future GitHub / Google OAuth backend sync.'}
+                        ? '支持 GitHub、Google 或邮箱登录（未注册自动注册），跨设备同步快捷方式、分组、会话、待办与 R2 壁纸，并可直接内嵌查看个人日志。'
+                        : 'Sign in with GitHub, Google, or email (auto-register) to sync links, groups, sessions, todos & R2 wallpapers across devices.'}
                     </CardDescription>
                   </div>
-                  <Badge variant='outline'>
-                    {lang === 'zh-CN' ? '纯本地模式' : 'Local-only'}
+                  <Badge
+                    variant={
+                      syncAccount.status === 'connected'
+                        ? 'secondary'
+                        : 'outline'
+                    }
+                  >
+                    {syncAccount.status === 'connected'
+                      ? lang === 'zh-CN'
+                        ? `已连接 · v${syncAccount.revision}`
+                        : `Connected · v${syncAccount.revision}`
+                      : lang === 'zh-CN'
+                        ? '纯本地模式'
+                        : 'Local-only'}
                   </Badge>
                 </div>
               </CardHeader>
 
               <CardContent className='space-y-4'>
+                <CloudAccountPanel />
+
                 <div className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/75 bg-background/60 p-4'>
                   <div className='space-y-0.5'>
                     <div className='text-xs font-semibold'>
                       {lang === 'zh-CN'
-                        ? '本地配置导入 / 导出（JSON）'
-                        : 'Local JSON Export / Import'}
+                        ? '本地配置导入 / 导出（JSON v3）'
+                        : 'Local JSON Export / Import (v3)'}
                     </div>
                     <p className='text-[11px] text-muted-foreground'>
                       {lang === 'zh-CN'
-                        ? '包含快捷方式、搜索引擎、主题壁纸、已保存会话、待办与代理域名（默认不导出明文 PAT）。'
-                        : 'Includes quick links, search engine, theme, sessions, todos & mirror hosts (PAT omitted).'}
+                        ? '包含快捷方式、快捷方式分组、手动标签分组、搜索引擎、主题壁纸、会话、待办与代理域名（默认不导出明文 PAT）。'
+                        : 'Includes quick links, link groups, manual tab groups, search engine, theme, sessions, todos & mirrors (PAT omitted).'}
                     </p>
                   </div>
                   <div className='flex items-center gap-2'>
@@ -1316,51 +1355,6 @@ export function SettingsPage() {
                     >
                       <Upload className='h-3.5 w-3.5' />
                       <span>{lang === 'zh-CN' ? '导入恢复' : 'Import'}</span>
-                    </Button>
-                  </div>
-                </div>
-
-                <div className='rounded-xl border border-dashed border-border/90 bg-muted/35 p-4 space-y-3'>
-                  <div className='flex flex-wrap items-center justify-between gap-2'>
-                    <div className='space-y-0.5'>
-                      <div className='text-xs font-semibold text-foreground'>
-                        {lang === 'zh-CN'
-                          ? '账号云同步（即将支持）'
-                          : 'Cloud Account Sync (Coming Soon)'}
-                      </div>
-                      <p className='text-[11px] text-muted-foreground'>
-                        {lang === 'zh-CN'
-                          ? '接入后端后，可通过 GitHub 或 Google 登录实现快捷方式、待办、主题与偏好跨设备自动同步。'
-                          : 'Sign in with GitHub or Google once backend sync is enabled to sync across devices.'}
-                      </p>
-                    </div>
-                    <Badge variant='secondary'>
-                      {lang === 'zh-CN' ? '等待后端接入' : 'Backend pending'}
-                    </Badge>
-                  </div>
-
-                  <div className='flex flex-wrap gap-2'>
-                    <Button
-                      type='button'
-                      variant='outline'
-                      size='sm'
-                      disabled
-                      className='gap-2 opacity-75'
-                    >
-                      <span>
-                        GitHub {lang === 'zh-CN' ? '登录同步' : 'Sync'}
-                      </span>
-                    </Button>
-                    <Button
-                      type='button'
-                      variant='outline'
-                      size='sm'
-                      disabled
-                      className='gap-2 opacity-75'
-                    >
-                      <span>
-                        Google {lang === 'zh-CN' ? '登录同步' : 'Sync'}
-                      </span>
                     </Button>
                   </div>
                 </div>

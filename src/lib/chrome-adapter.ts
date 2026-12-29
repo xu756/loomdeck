@@ -5,8 +5,11 @@ import type {
   ManualGroup,
   OpenTabItem,
   QuickLink,
+  QuickLinkGroup,
+  ReadingItem,
   SavedSession,
   SearchSettings,
+  SyncAccountState,
   ThemeSettings,
   TodoItem,
 } from '@/types'
@@ -19,10 +22,26 @@ export const STORAGE_KEYS = {
   theme: 'th_theme_settings',
   search: 'ld_search_settings',
   quickLinks: 'th_quick_links',
+  quickLinkGroups: 'ld_quick_link_groups',
   savedSessions: 'th_saved_sessions',
   manualGroups: 'th_manual_groups',
   todos: 'th_todos',
+  readingQueue: 'ld_reading_queue',
+  syncAccount: 'ld_sync_account',
 } as const
+
+export const DEFAULT_SYNC_ACCOUNT: SyncAccountState = {
+  serverUrl: 'https://loomdeck.xu756.top',
+  provider: 'none',
+  status: 'local-only',
+  autoSync: true,
+  revision: 0,
+}
+
+export const DEFAULT_QUICK_LINK_GROUPS: QuickLinkGroup[] = [
+  { id: 'qlg_dev', name: '开发文档', color: 'blue', order: 0 },
+  { id: 'qlg_tools', name: '工具社区', color: 'emerald', order: 1 },
+]
 
 export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   theme: 'clean-light',
@@ -46,43 +65,56 @@ export const DEFAULT_QUICK_LINKS: QuickLink[] = [
     title: 'GitHub',
     url: 'https://github.com',
     iconType: 'site',
+    groupId: 'qlg_dev',
   },
   {
     id: 'ql_ghproxy',
     title: 'GH-Proxy',
     url: 'https://gh-proxy.com/docs',
     iconType: 'site',
+    groupId: 'qlg_tools',
   },
   {
     id: 'ql_mdn',
     title: 'MDN Docs',
     url: 'https://developer.mozilla.org',
     iconType: 'site',
+    groupId: 'qlg_dev',
   },
   {
     id: 'ql_shadcn',
     title: 'shadcn/ui',
     url: 'https://ui.shadcn.com',
     iconType: 'site',
+    groupId: 'qlg_dev',
   },
   {
     id: 'ql_tanstack',
     title: 'TanStack',
     url: 'https://tanstack.com',
     iconType: 'site',
+    groupId: 'qlg_dev',
   },
   {
     id: 'ql_docker',
     title: 'Docker Hub',
     url: 'https://hub.docker.com',
     iconType: 'site',
+    groupId: 'qlg_tools',
   },
-  { id: 'ql_vite', title: 'Vite', url: 'https://vite.dev', iconType: 'site' },
+  {
+    id: 'ql_vite',
+    title: 'Vite',
+    url: 'https://vite.dev',
+    iconType: 'site',
+    groupId: 'qlg_dev',
+  },
   {
     id: 'ql_linuxdo',
     title: 'Linux.do',
     url: 'https://linux.do',
     iconType: 'site',
+    groupId: 'qlg_tools',
   },
 ]
 
@@ -295,6 +327,35 @@ export async function saveQuickLinks(links: QuickLink[]): Promise<QuickLink[]> {
   return links
 }
 
+export async function getQuickLinkGroups(): Promise<QuickLinkGroup[]> {
+  return storageGet<QuickLinkGroup[]>(
+    STORAGE_KEYS.quickLinkGroups,
+    DEFAULT_QUICK_LINK_GROUPS
+  )
+}
+
+export async function saveQuickLinkGroups(
+  groups: QuickLinkGroup[]
+): Promise<QuickLinkGroup[]> {
+  await storageSet(STORAGE_KEYS.quickLinkGroups, groups)
+  return groups
+}
+
+export async function getSyncAccount(): Promise<SyncAccountState> {
+  const stored = await storageGet<Partial<SyncAccountState>>(
+    STORAGE_KEYS.syncAccount,
+    {}
+  )
+  return { ...DEFAULT_SYNC_ACCOUNT, ...stored }
+}
+
+export async function saveSyncAccount(
+  state: SyncAccountState
+): Promise<SyncAccountState> {
+  await storageSet(STORAGE_KEYS.syncAccount, state)
+  return state
+}
+
 export async function getSavedSessions(): Promise<SavedSession[]> {
   return storageGet<SavedSession[]>(STORAGE_KEYS.savedSessions, [])
 }
@@ -324,6 +385,17 @@ export async function getTodos(): Promise<TodoItem[]> {
 export async function saveTodos(todos: TodoItem[]): Promise<TodoItem[]> {
   await storageSet(STORAGE_KEYS.todos, todos)
   return todos
+}
+
+export async function getReadingQueue(): Promise<ReadingItem[]> {
+  return storageGet<ReadingItem[]>(STORAGE_KEYS.readingQueue, [])
+}
+
+export async function saveReadingQueue(
+  items: ReadingItem[]
+): Promise<ReadingItem[]> {
+  await storageSet(STORAGE_KEYS.readingQueue, items)
+  return items
 }
 
 export async function getAcceleratorHistory(): Promise<

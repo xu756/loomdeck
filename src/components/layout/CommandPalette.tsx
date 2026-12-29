@@ -37,6 +37,11 @@ import {
   openUrlsInTabs,
 } from '@/lib/chrome-adapter'
 import {
+  buildHuggingFaceCommand,
+  parseHuggingFaceResource,
+} from '@/lib/dev-mirrors'
+import { evaluateQuickDevTools } from '@/lib/dev-tools'
+import {
   buildDockerCommand,
   buildGitHubCommand,
   DEFAULT_ACCELERATOR_SETTINGS,
@@ -93,9 +98,32 @@ export function CommandPalette() {
   const items = useMemo<CommandActionItem[]>(() => {
     const list: CommandActionItem[] = []
 
-    // 1. Smart instant GH-Proxy / Docker boost when pasting a GitHub URL or Docker image
+    // 0. Instant developer micro-tools (UUID / timestamp / Base64 / URL / DOI / JSON)
+    if (trimmed) {
+      const devToolHits = evaluateQuickDevTools(trimmed)
+      for (const hit of devToolHits) {
+        list.push({
+          id: hit.id,
+          section: lang === 'zh-CN' ? '开发微工具' : 'Dev Micro-Tools',
+          label: hit.label,
+          sublabel: hit.value,
+          kind: 'boost',
+          onSelect: async () => {
+            if (hit.action === 'open') {
+              await openUrlsInTabs([hit.value])
+            } else {
+              await copyToClipboard(hit.value)
+              toast.success(lang === 'zh-CN' ? '已复制结果' : 'Copied result')
+            }
+          },
+        })
+      }
+    }
+
+    // 1. Smart instant GH-Proxy / Hugging Face / Docker boost
     if (trimmed) {
       const parsedGh = parseGitHubResource(trimmed, accel.customDomains)
+      const parsedHf = !parsedGh.valid ? parseHuggingFaceResource(trimmed) : null
       if (parsedGh.valid) {
         const directUrl = buildGitHubCommand({
           domain: accel.activeDomain,
@@ -143,6 +171,29 @@ export function CommandPalette() {
             },
           })
         }
+      } else if (parsedHf?.valid) {
+        const hfMirror = accel.hfMirrorDomain || 'hf-mirror.com'
+        const cliCmd = buildHuggingFaceCommand({
+          mirrorHost: hfMirror,
+          resource: parsedHf,
+          mode: 'hf_cli',
+        })
+        list.push({
+          id: 'boost-hf-cli',
+          section: lang === 'zh-CN' ? '即时加速' : 'Instant Boost',
+          label:
+            lang === 'zh-CN'
+              ? `复制 Hugging Face 镜像下载命令 (${hfMirror})`
+              : `Copy Hugging Face CLI download (${hfMirror})`,
+          sublabel: cliCmd,
+          kind: 'boost',
+          onSelect: async () => {
+            await copyToClipboard(cliCmd)
+            toast.success(
+              lang === 'zh-CN' ? '已复制 HF 镜像命令' : 'HF CLI command copied'
+            )
+          },
+        })
       } else if (
         /^(?:docker\s+pull\s+|podman\s+pull\s+)?[a-z0-9._/-]+:[a-z0-9._-]+$/i.test(
           trimmed

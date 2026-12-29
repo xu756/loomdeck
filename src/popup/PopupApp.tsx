@@ -1,5 +1,8 @@
+import { useState } from 'react'
 import {
   Bookmark,
+  BookOpen,
+  Check,
   ExternalLink,
   KeyRound,
   Layers,
@@ -30,9 +33,12 @@ import {
   useCloseTabsMutation,
   useOpenTabsQuery,
   useQuickLinksQuery,
+  useReadingQueueQuery,
+  useSaveReadingQueueMutation,
   useThemeSettingsQuery,
   useUpdateAcceleratorMutation,
 } from '@/hooks/use-harbor-data'
+import { parseArxivId } from '@/lib/arxiv'
 import {
   DEFAULT_THEME_SETTINGS,
   focusTab,
@@ -41,7 +47,7 @@ import {
 } from '@/lib/chrome-adapter'
 import { DEFAULT_ACCELERATOR_SETTINGS, getAllProxyNodes } from '@/lib/gh-proxy'
 import { isInternalExtensionUrl } from '@/lib/tab-grouping'
-import { extractHostname } from '@/lib/utils'
+import { createId, extractHostname } from '@/lib/utils'
 
 export function PopupApp() {
   useChromeLiveSync()
@@ -49,10 +55,13 @@ export function PopupApp() {
   const { data: accel = DEFAULT_ACCELERATOR_SETTINGS } =
     useAcceleratorSettingsQuery()
   const { data: quickLinks = [] } = useQuickLinksQuery()
+  const { data: readingQueue = [] } = useReadingQueueQuery()
   const { data: tabsData } = useOpenTabsQuery()
 
   const updateAccel = useUpdateAcceleratorMutation()
   const closeTabs = useCloseTabsMutation()
+  const saveReading = useSaveReadingQueueMutation()
+  const [clipped, setClipped] = useState(false)
 
   useApplyTheme(theme)
 
@@ -61,6 +70,36 @@ export function PopupApp() {
   const webTabs = (tabsData?.tabs ?? []).filter(
     (t) => !isInternalExtensionUrl(t.url)
   )
+  const activeTab = webTabs.find((t) => t.active) ?? webTabs[0]
+
+  const clipActiveTab = () => {
+    if (!activeTab?.url) return
+    if (readingQueue.some((r) => r.url === activeTab.url)) {
+      setClipped(true)
+      setTimeout(() => setClipped(false), 1500)
+      return
+    }
+    const arxivId = parseArxivId(activeTab.url)
+    saveReading.mutate([
+      {
+        id: createId('read'),
+        title: activeTab.title || extractHostname(activeTab.url),
+        url: activeTab.url,
+        kind: arxivId
+          ? 'paper'
+          : activeTab.url.includes('github.com/')
+            ? 'repo'
+            : 'article',
+        meta: arxivId ? `arXiv:${arxivId}` : extractHostname(activeTab.url),
+        note: '',
+        done: false,
+        createdAt: Date.now(),
+      },
+      ...readingQueue,
+    ])
+    setClipped(true)
+    setTimeout(() => setClipped(false), 1600)
+  }
 
   const openDashboard = (hashRoute = '') => {
     const baseUrl =
@@ -90,15 +129,33 @@ export function PopupApp() {
           </Badge>
         </div>
 
-        <Button
-          variant='ghost'
-          size='sm'
-          className='h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground'
-          onClick={() => openDashboard('#/')}
-        >
-          <ExternalLink className='h-3.5 w-3.5' />
-          <span>{lang === 'zh-CN' ? '打开起始页' : 'Open'}</span>
-        </Button>
+        <div className='flex items-center gap-1'>
+          {activeTab && (
+            <Button
+              variant='outline'
+              size='sm'
+              className='h-7 gap-1 px-2 text-xs'
+              onClick={clipActiveTab}
+              title={lang === 'zh-CN' ? '将当前页面收入论文/稍后读' : 'Save current tab to reading queue'}
+            >
+              {clipped ? (
+                <Check className='h-3.5 w-3.5 text-emerald-600' />
+              ) : (
+                <BookOpen className='h-3.5 w-3.5' />
+              )}
+              <span>{clipped ? '已收藏' : '稍后读'}</span>
+            </Button>
+          )}
+          <Button
+            variant='ghost'
+            size='sm'
+            className='h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground'
+            onClick={() => openDashboard('#/')}
+          >
+            <ExternalLink className='h-3.5 w-3.5' />
+            <span>{lang === 'zh-CN' ? '起始页' : 'Open'}</span>
+          </Button>
+        </div>
       </header>
 
       <Tabs defaultValue='boost'>

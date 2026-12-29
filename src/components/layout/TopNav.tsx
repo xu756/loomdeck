@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
 import {
   Bookmark,
+  Cloud,
   Compass,
   Layers,
   Moon,
@@ -11,15 +13,27 @@ import {
 import { LoomDeckLogo } from '@/components/brand/LoomDeckLogo'
 import { CommandPalette } from '@/components/layout/CommandPalette'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { CloudAccountPanel } from '@/components/workspace/CloudAccountPanel'
 import { ThemePopover } from '@/components/workspace/ThemePopover'
 import { TodosDrawer } from '@/components/workspace/TodosDrawer'
 import {
   useAcceleratorSettingsQuery,
   useOpenTabsQuery,
+  useSyncAccountQuery,
   useThemeSettingsQuery,
   useUpdateThemeMutation,
 } from '@/hooks/use-harbor-data'
-import { DEFAULT_THEME_SETTINGS } from '@/lib/chrome-adapter'
+import {
+  DEFAULT_SYNC_ACCOUNT,
+  DEFAULT_THEME_SETTINGS,
+} from '@/lib/chrome-adapter'
 import { DEFAULT_ACCELERATOR_SETTINGS } from '@/lib/gh-proxy'
 import { t } from '@/lib/i18n'
 import { isInternalExtensionUrl } from '@/lib/tab-grouping'
@@ -31,10 +45,13 @@ export function TopNav() {
   const { data: accel = DEFAULT_ACCELERATOR_SETTINGS } =
     useAcceleratorSettingsQuery()
   const { data: tabsData } = useOpenTabsQuery()
+  const { data: account = DEFAULT_SYNC_ACCOUNT } = useSyncAccountQuery()
   const updateTheme = useUpdateThemeMutation()
+  const [cloudDialogOpen, setCloudDialogOpen] = useState(false)
 
   const lang = theme.language
   const isDark = theme.theme === 'ink-dark'
+  const isConnected = account.status === 'connected' && Boolean(account.token)
   const openTabCount = (tabsData?.tabs ?? []).filter(
     (tab) => !isInternalExtensionUrl(tab.url)
   ).length
@@ -141,6 +158,40 @@ export function TopNav() {
 
         {/* Right clean utility cluster */}
         <div className='flex items-center justify-end gap-1.5'>
+          <Button
+            variant='ghost'
+            size='sm'
+            onClick={() => setCloudDialogOpen(true)}
+            aria-label={
+              isConnected
+                ? lang === 'zh-CN'
+                  ? '云端同步与个人日志'
+                  : 'Cloud sync & logs'
+                : lang === 'zh-CN'
+                  ? '登录云同步'
+                  : 'Sign in for cloud sync'
+            }
+            className='h-8 gap-1.5 rounded-lg px-2 text-xs text-muted-foreground hover:text-foreground'
+          >
+            <span
+              className={cn(
+                'h-1.5 w-1.5 rounded-full',
+                isConnected
+                  ? 'bg-emerald-500'
+                  : account.status === 'error'
+                    ? 'bg-destructive'
+                    : 'bg-muted-foreground/45'
+              )}
+            />
+            <Cloud className='h-3.5 w-3.5' />
+            <span className='hidden lg:inline max-w-[96px] truncate'>
+              {isConnected
+                ? account.user?.name || 'Cloud'
+                : lang === 'zh-CN'
+                  ? '云同步'
+                  : 'Sync'}
+            </span>
+          </Button>
           <CommandPalette />
           <TodosDrawer />
           <Button
@@ -161,6 +212,27 @@ export function TopNav() {
           <ThemePopover />
         </div>
       </div>
+
+      <Dialog open={cloudDialogOpen} onOpenChange={setCloudDialogOpen}>
+        <DialogContent className='max-w-3xl max-h-[88vh] overflow-y-auto'>
+          <DialogHeader>
+            <DialogTitle className='flex items-center gap-2 text-base'>
+              <Cloud className='h-4 w-4 text-primary' />
+              <span>
+                {lang === 'zh-CN'
+                  ? 'LoomDeck Cloud · 账号、云同步与个人日志'
+                  : 'LoomDeck Cloud · Account, Sync & Logs'}
+              </span>
+            </DialogTitle>
+            <DialogDescription>
+              {lang === 'zh-CN'
+                ? '通过 GitHub、Google 或邮箱登录同步配置；已登录用户可直接在此内嵌查看自己的操作日志与云端快照。'
+                : 'Sign in with GitHub, Google, or email to sync settings and inspect your personal logs inline.'}
+            </DialogDescription>
+          </DialogHeader>
+          <CloudAccountPanel showEmbedByDefault={isConnected} />
+        </DialogContent>
+      </Dialog>
     </header>
   )
 }
