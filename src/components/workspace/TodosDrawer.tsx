@@ -23,7 +23,6 @@ import { Separator } from '@/components/ui/separator'
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
@@ -299,13 +298,8 @@ export function TodosDrawer() {
       <SheetContent className='gap-4'>
         <SheetHeader>
           <SheetTitle>
-            {lang === 'zh-CN' ? '待办与论文稍后读' : 'Tasks & Reading Queue'}
+            {lang === 'zh-CN' ? '待办与稍后读' : 'Tasks & Reading'}
           </SheetTitle>
-          <SheetDescription>
-            {lang === 'zh-CN'
-              ? '登录后实时云同步；可为任意单条待办设定具体邮件提醒时间，也可在云账号面板开启早 8 点 / 晚 9 点简报。'
-              : 'Synced live via WebSocket; schedule exact email reminders per task or opt into daily digests.'}
-          </SheetDescription>
         </SheetHeader>
 
         <Tabs defaultValue='todos' className='flex flex-1 flex-col min-h-0 gap-3'>
@@ -319,7 +313,7 @@ export function TodosDrawer() {
             <TabsTrigger value='reading' className='gap-1.5 text-xs'>
               <BookOpen className='h-3.5 w-3.5' />
               <span>
-                {lang === 'zh-CN' ? '论文/稍后读' : 'Reading'} ({unreadReadingCount})
+                {lang === 'zh-CN' ? '稍后读' : 'Reading'} ({unreadReadingCount})
               </span>
             </TabsTrigger>
           </TabsList>
@@ -344,7 +338,7 @@ export function TodosDrawer() {
                     onClick={() => setShowNoteInput(true)}
                     className='text-[11px] text-muted-foreground hover:text-foreground cursor-pointer'
                   >
-                    + {lang === 'zh-CN' ? '添加备注' : 'Add note'}
+                    + {lang === 'zh-CN' ? '备注' : 'Note'}
                   </button>
                 )}
                 <button
@@ -360,10 +354,10 @@ export function TodosDrawer() {
                   <Bell className='h-3 w-3' />
                   <span>
                     {newRemindAtLocal
-                      ? `${lang === 'zh-CN' ? '邮件提醒' : 'Remind'}: ${newRemindAtLocal.replace('T', ' ')}`
+                      ? newRemindAtLocal.replace('T', ' ')
                       : lang === 'zh-CN'
-                        ? '+ 定时邮件提醒'
-                        : '+ Schedule email reminder'}
+                        ? '定时提醒'
+                        : 'Remind'}
                   </span>
                 </button>
               </div>

@@ -88,7 +88,6 @@ export function CloudAccountPanel({
   const [showServerConfig, setShowServerConfig] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [nickname, setNickname] = useState('')
   const [manualCode, setManualCode] = useState('')
   const [showCodeInput, setShowCodeInput] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
@@ -193,7 +192,6 @@ export function CloudAccountPanel({
         serverUrl: serverInput,
         email,
         password,
-        name: nickname,
       })
       queryClient.setQueryData(QUERY_KEYS.syncAccount, next)
       setPassword('')
@@ -361,22 +359,15 @@ export function CloudAccountPanel({
 
   if (!isConnected) {
     return (
-      <div className='space-y-4 rounded-xl border border-border/80 bg-background/70 p-4'>
+      <div className='space-y-3.5 rounded-xl border border-border/80 bg-background/70 p-4'>
         <div className='flex flex-wrap items-center justify-between gap-2'>
-          <div className='space-y-0.5'>
-            <div className='flex items-center gap-2 text-xs font-semibold text-foreground'>
-              <Cloud className='h-4 w-4 text-primary' />
-              <span>
-                {lang === 'zh-CN'
-                  ? '登录 LoomDeck Cloud 开启跨设备云同步'
-                  : 'Sign in to LoomDeck Cloud'}
-              </span>
-            </div>
-            <p className='text-[11px] text-muted-foreground'>
+          <div className='flex items-center gap-2 text-xs font-medium text-foreground'>
+            <Cloud className='h-4 w-4 text-primary' />
+            <span>
               {lang === 'zh-CN'
-                ? '支持 GitHub、Google 或邮箱密码登录；未注册邮箱将自动注册并分配默认分组。'
-                : 'Sign in with GitHub, Google, or email (auto-registers new emails).'}
-            </p>
+                ? '登录同步（未注册邮箱自动创建）'
+                : 'Sign in to sync (auto-registers new email)'}
+            </span>
           </div>
           <Button
             type='button'
@@ -391,32 +382,27 @@ export function CloudAccountPanel({
         </div>
 
         {showServerConfig && (
-          <div className='space-y-1.5 rounded-lg border border-border/70 bg-muted/30 p-3'>
-            <Label htmlFor='cloud-server-url' className='text-xs'>
-              {lang === 'zh-CN' ? '云端服务地址' : 'Cloud Server URL'}
-            </Label>
-            <div className='flex gap-2'>
-              <Input
-                id='cloud-server-url'
-                value={serverInput}
-                onChange={(e) => setServerInput(e.target.value)}
-                placeholder={DEFAULT_CLOUD_SERVER_URL}
-                className='h-8 font-mono text-xs'
-              />
-              <Button
-                type='button'
-                size='sm'
-                variant='outline'
-                className='h-8 text-xs'
-                onClick={() => setServerInput(DEFAULT_CLOUD_SERVER_URL)}
-              >
-                默认
-              </Button>
-            </div>
+          <div className='flex gap-2 rounded-lg border border-border/70 bg-muted/30 p-2.5'>
+            <Input
+              id='cloud-server-url'
+              value={serverInput}
+              onChange={(e) => setServerInput(e.target.value)}
+              placeholder={DEFAULT_CLOUD_SERVER_URL}
+              className='h-8 font-mono text-xs'
+            />
+            <Button
+              type='button'
+              size='sm'
+              variant='outline'
+              className='h-8 shrink-0 text-xs'
+              onClick={() => setServerInput(DEFAULT_CLOUD_SERVER_URL)}
+            >
+              默认
+            </Button>
           </div>
         )}
 
-        <div className='grid grid-cols-1 gap-2 sm:grid-cols-2'>
+        <div className='grid grid-cols-2 gap-2'>
           <Button
             type='button'
             variant='outline'
@@ -426,7 +412,7 @@ export function CloudAccountPanel({
             onClick={() => void handleOAuth('github')}
           >
             <GitHubIcon className='h-3.5 w-3.5' />
-            <span>{lang === 'zh-CN' ? 'GitHub 一键登录' : 'Sign in with GitHub'}</span>
+            <span>GitHub</span>
           </Button>
           <Button
             type='button'
@@ -437,20 +423,16 @@ export function CloudAccountPanel({
             onClick={() => void handleOAuth('google')}
           >
             <GoogleIcon className='h-3.5 w-3.5' />
-            <span>{lang === 'zh-CN' ? 'Google 一键登录' : 'Sign in with Google'}</span>
+            <span>Google</span>
           </Button>
         </div>
 
         {showCodeInput && (
-          <div className='flex items-center gap-2 rounded-lg border border-dashed border-border p-2.5'>
+          <div className='flex items-center gap-2 rounded-lg border border-dashed border-border p-2'>
             <Input
               value={manualCode}
               onChange={(e) => setManualCode(e.target.value)}
-              placeholder={
-                lang === 'zh-CN'
-                  ? '若浏览器未自动关闭授权页，可粘贴授权码到此处…'
-                  : 'Paste one-time OAuth code if needed…'
-              }
+              placeholder={lang === 'zh-CN' ? '粘贴一次性授权码…' : 'Paste OAuth code…'}
               className='h-8 font-mono text-xs'
             />
             <Button
@@ -460,7 +442,7 @@ export function CloudAccountPanel({
               disabled={!manualCode.trim() || busy !== null}
               onClick={() => void handleExchangeCode()}
             >
-              确认授权
+              确认
             </Button>
           </div>
         )}
@@ -468,13 +450,13 @@ export function CloudAccountPanel({
         <div className='relative flex items-center'>
           <Separator className='flex-1' />
           <span className='px-2.5 text-[11px] text-muted-foreground'>
-            {lang === 'zh-CN' ? '或使用邮箱自动注册 / 登录' : 'Or email sign-in / auto-register'}
+            {lang === 'zh-CN' ? '或邮箱登录' : 'or email'}
           </span>
           <Separator className='flex-1' />
         </div>
 
-        <form onSubmit={handleEmailAuth} className='grid gap-2.5 sm:grid-cols-2'>
-          <div className='space-y-1'>
+        <form onSubmit={handleEmailAuth} className='flex flex-col gap-2 sm:flex-row sm:items-end'>
+          <div className='flex-1 space-y-1'>
             <Label htmlFor='sync-email' className='text-xs'>
               {lang === 'zh-CN' ? '邮箱' : 'Email'}
             </Label>
@@ -488,44 +470,30 @@ export function CloudAccountPanel({
               className='h-8 text-xs'
             />
           </div>
-          <div className='space-y-1'>
+          <div className='flex-1 space-y-1'>
             <Label htmlFor='sync-password' className='text-xs'>
-              {lang === 'zh-CN' ? '密码（至少 6 位）' : 'Password (6+ chars)'}
+              {lang === 'zh-CN' ? '密码' : 'Password'}
             </Label>
             <Input
               id='sync-password'
               type='password'
               required
               minLength={6}
-              placeholder='未注册邮箱将自动创建账号'
+              placeholder={lang === 'zh-CN' ? '至少 6 位' : '6+ chars'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className='h-8 text-xs'
             />
           </div>
-          <div className='space-y-1 sm:col-span-2'>
-            <div className='flex flex-wrap items-center gap-2'>
-              <Input
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-                placeholder={
-                  lang === 'zh-CN'
-                    ? '昵称（可选，新注册时使用）'
-                    : 'Nickname (optional)'
-                }
-                className='h-8 flex-1 text-xs'
-              />
-              <Button
-                type='submit'
-                size='sm'
-                className='h-8 gap-1.5'
-                disabled={busy !== null}
-              >
-                {busy === 'email' && <Loader2 className='h-3.5 w-3.5 animate-spin' />}
-                <span>{lang === 'zh-CN' ? '邮箱登录 / 注册' : 'Sign in / Register'}</span>
-              </Button>
-            </div>
-          </div>
+          <Button
+            type='submit'
+            size='sm'
+            className='h-8 shrink-0 gap-1.5'
+            disabled={busy !== null}
+          >
+            {busy === 'email' && <Loader2 className='h-3.5 w-3.5 animate-spin' />}
+            <span>{lang === 'zh-CN' ? '继续' : 'Continue'}</span>
+          </Button>
         </form>
       </div>
     )
@@ -612,7 +580,7 @@ export function CloudAccountPanel({
         </div>
 
         <div className='flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3'>
-          <div className='flex flex-wrap items-center gap-2'>
+          <div className='flex flex-wrap items-center gap-1.5'>
             <Button
               type='button'
               size='sm'
@@ -625,7 +593,7 @@ export function CloudAccountPanel({
               ) : (
                 <CloudUpload className='h-3.5 w-3.5' />
               )}
-              <span>{lang === 'zh-CN' ? '推送到云端' : 'Push to cloud'}</span>
+              <span>{lang === 'zh-CN' ? '推送' : 'Push'}</span>
             </Button>
             <Button
               type='button'
@@ -640,7 +608,7 @@ export function CloudAccountPanel({
               ) : (
                 <CloudDownload className='h-3.5 w-3.5' />
               )}
-              <span>{lang === 'zh-CN' ? '从云端拉取' : 'Pull from cloud'}</span>
+              <span>{lang === 'zh-CN' ? '拉取' : 'Pull'}</span>
             </Button>
             <Button
               type='button'
@@ -650,15 +618,7 @@ export function CloudAccountPanel({
               onClick={() => setEmbedOpen((v) => !v)}
             >
               <ScrollText className='h-3.5 w-3.5' />
-              <span>
-                {embedOpen
-                  ? lang === 'zh-CN'
-                    ? '收起内嵌日志'
-                    : 'Hide logs'
-                  : lang === 'zh-CN'
-                    ? '内嵌日志与快照'
-                    : 'Embedded logs'}
-              </span>
+              <span>{lang === 'zh-CN' ? '日志与快照' : 'Logs'}</span>
             </Button>
             <Button
               type='button'
@@ -668,12 +628,12 @@ export function CloudAccountPanel({
               onClick={() => setEmailPanelOpen((v) => !v)}
             >
               <Mail className='h-3.5 w-3.5' />
-              <span>{lang === 'zh-CN' ? '每日邮件提醒' : 'Email digest'}</span>
+              <span>{lang === 'zh-CN' ? '邮件提醒' : 'Email'}</span>
             </Button>
           </div>
 
           <label className='flex cursor-pointer items-center gap-2 text-xs text-muted-foreground'>
-            <span>{lang === 'zh-CN' ? '变更自动同步' : 'Auto sync'}</span>
+            <span>{lang === 'zh-CN' ? '自动同步' : 'Auto sync'}</span>
             <Switch
               checked={account.autoSync}
               onCheckedChange={(autoSync) =>
@@ -686,23 +646,16 @@ export function CloudAccountPanel({
         {emailPanelOpen && (
           <div className='space-y-2.5 rounded-xl border border-border/70 bg-muted/30 p-3 text-xs'>
             <div className='flex flex-wrap items-center justify-between gap-2'>
-              <div className='font-medium text-foreground'>
-                {lang === 'zh-CN'
-                  ? '邮件提醒设置（默认关闭 · 仅开启且有任务时推送）'
-                  : 'Email Reminders (Opt-in · Sent only when tasks exist)'}
-              </div>
+              <span className='font-medium text-foreground'>
+                {lang === 'zh-CN' ? '邮件提醒（默认关闭）' : 'Email reminders'}
+              </span>
               <Badge variant='outline' className='text-[10px]'>
-                {mailReady === false ? '服务端待配置 Resend' : account.user?.email}
+                {mailReady === false ? '待配置 Resend' : account.user?.email}
               </Badge>
             </div>
-            <p className='text-[11px] text-muted-foreground'>
-              {lang === 'zh-CN'
-                ? '单条待办可在右上角「待办」抽屉中单独指定具体邮件提醒时间（如今天 14:30）。'
-                : 'You can also schedule exact-time email reminders on individual todos in the Todos drawer.'}
-            </p>
             <div className='grid gap-2 sm:grid-cols-3'>
               <label className='flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/70 px-2.5 py-2'>
-                <span>早 08:00 有待办时提醒</span>
+                <span>08:00 晨间待办</span>
                 <Switch
                   checked={emailPrefs.morningDigestEnabled}
                   onCheckedChange={async (checked) => {
@@ -718,7 +671,7 @@ export function CloudAccountPanel({
                 />
               </label>
               <label className='flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/70 px-2.5 py-2'>
-                <span>晚 21:00 有任务时总结</span>
+                <span>21:00 晚间复盘</span>
                 <Switch
                   checked={emailPrefs.eveningSummaryEnabled}
                   onCheckedChange={async (checked) => {
@@ -734,7 +687,7 @@ export function CloudAccountPanel({
                 />
               </label>
               <label className='flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/70 px-2.5 py-2'>
-                <span>系统与订阅提醒</span>
+                <span>系统通知</span>
                 <Switch
                   checked={emailPrefs.reminderEmailsEnabled}
                   onCheckedChange={async (checked) => {
@@ -817,24 +770,52 @@ export function CloudAccountPanel({
         <div className='overflow-hidden rounded-xl border border-border/80 bg-card/70'>
           <div className='flex items-center justify-between border-b border-border/60 px-3.5 py-2 text-xs'>
             <span className='font-medium text-foreground'>
-              {lang === 'zh-CN'
-                ? 'LoomDeck Cloud · 个人日志与云端快照（内嵌视图）'
-                : 'LoomDeck Cloud · Embedded Logs & Snapshots'}
+              {lang === 'zh-CN' ? '个人日志与快照' : 'Logs & Snapshots'}
             </span>
             <span className='font-mono text-[10px] text-muted-foreground'>
               {new URL(normalizeServerUrl(account.serverUrl)).host}/embed
             </span>
           </div>
-          {loadingEmbed || !embedUrl ? (
-            <div className='flex h-[460px] items-center justify-center gap-2 text-xs text-muted-foreground'>
+          {loadingEmbed ? (
+            <div className='flex h-[420px] items-center justify-center gap-2 text-xs text-muted-foreground'>
               <Loader2 className='h-4 w-4 animate-spin' />
-              <span>正在建立安全内嵌会话…</span>
+              <span>{lang === 'zh-CN' ? '正在连接…' : 'Connecting…'}</span>
+            </div>
+          ) : !embedUrl ? (
+            <div className='flex h-[240px] flex-col items-center justify-center gap-2.5 text-xs text-muted-foreground'>
+              <span>
+                {lang === 'zh-CN'
+                  ? '无法加载内嵌日志（请检查网络或重新登录）'
+                  : 'Unable to load embedded logs'}
+              </span>
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                className='h-7 text-xs'
+                onClick={() => {
+                  setLoadingEmbed(true)
+                  createEmbedPortalUrl(account, {
+                    theme: isDark ? 'dark' : 'light',
+                    tab: 'logs',
+                  })
+                    .then((url) => setEmbedUrl(url))
+                    .catch((err) =>
+                      toast.error(
+                        err instanceof Error ? err.message : '加载失败'
+                      )
+                    )
+                    .finally(() => setLoadingEmbed(false))
+                }}
+              >
+                {lang === 'zh-CN' ? '重试' : 'Retry'}
+              </Button>
             </div>
           ) : (
             <iframe
               src={embedUrl}
               title='LoomDeck Cloud Embedded Portal'
-              className='h-[500px] w-full border-0 bg-background'
+              className='h-[480px] w-full border-0 bg-background'
               sandbox='allow-scripts allow-same-origin allow-forms allow-popups'
             />
           )}

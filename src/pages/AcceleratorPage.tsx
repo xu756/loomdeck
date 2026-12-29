@@ -301,8 +301,8 @@ export function AcceleratorPage() {
           </h1>
           <p className='text-sm text-muted-foreground'>
             {lang === 'zh-CN'
-              ? '面向开发者与科研人员的一站式 GitHub、Docker、Hugging Face 与包管理器加速工坊。'
-              : 'Developer & researcher mirror hub for GitHub, Docker, Hugging Face & package managers.'}
+              ? 'GitHub、Docker、Hugging Face 与包管理镜像加速'
+              : 'GitHub, Docker, Hugging Face & package mirrors'}
           </p>
         </div>
         <div className='flex flex-wrap items-center gap-2'>
@@ -314,7 +314,7 @@ export function AcceleratorPage() {
             onClick={() => void handleSyncCloudNodes()}
           >
             <Cloud className='h-3.5 w-3.5' />
-            <span>{lang === 'zh-CN' ? '拉取云端节点' : 'Sync nodes'}</span>
+            <span>{lang === 'zh-CN' ? '云端节点' : 'Cloud nodes'}</span>
           </Button>
           <Button
             variant='outline'
@@ -335,8 +335,8 @@ export function AcceleratorPage() {
                   ? '测速中...'
                   : 'Testing...'
                 : lang === 'zh-CN'
-                  ? '节点测速'
-                  : 'Test latency'}
+                  ? '测速'
+                  : 'Ping'}
             </span>
           </Button>
           {fastestHost && fastestHost !== config.activeDomain && (
@@ -354,12 +354,12 @@ export function AcceleratorPage() {
             >
               <Sparkles className='h-3.5 w-3.5' />
               <span>
-                {lang === 'zh-CN' ? `切换最快 (${fastestHost})` : `Use fastest`}
+                {lang === 'zh-CN' ? `最快 (${fastestHost})` : `Fastest`}
               </span>
             </Button>
           )}
           <Button variant='outline' size='sm' render={<Link to='/settings' />}>
-            {lang === 'zh-CN' ? '配置节点与 Token' : 'Nodes & PAT'}
+            {lang === 'zh-CN' ? '节点与 Token' : 'Nodes & PAT'}
           </Button>
         </div>
       </div>

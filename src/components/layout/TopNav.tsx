@@ -16,7 +16,6 @@ import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
@@ -235,17 +234,8 @@ export function TopNav() {
           <DialogHeader>
             <DialogTitle className='flex items-center gap-2 text-base'>
               <Cloud className='h-4 w-4 text-primary' />
-              <span>
-                {lang === 'zh-CN'
-                  ? 'LoomDeck Cloud · 账号、云同步与个人日志'
-                  : 'LoomDeck Cloud · Account, Sync & Logs'}
-              </span>
+              <span>LoomDeck Cloud</span>
             </DialogTitle>
-            <DialogDescription>
-              {lang === 'zh-CN'
-                ? '通过 GitHub、Google 或邮箱登录同步配置；已登录用户可直接在此内嵌查看自己的操作日志与云端快照。'
-                : 'Sign in with GitHub, Google, or email to sync settings and inspect your personal logs inline.'}
-            </DialogDescription>
           </DialogHeader>
           <CloudAccountPanel showEmbedByDefault={isConnected} />
         </DialogContent>
