@@ -4,6 +4,7 @@ import type {
   LoomDeckBackupPayload,
   ProxyNode,
   SyncAccountState,
+  SyncConflictInfo,
 } from '@/types'
 import { buildWorkspaceBackup, restoreWorkspaceBackup } from './backup'
 import {
@@ -11,8 +12,15 @@ import {
   getSyncAccount,
   saveSyncAccount,
 } from './chrome-adapter'
+import {
+  computeWorkspaceChecksum,
+  mergeWorkspacePayloads,
+} from './sync-merge'
 
 export const DEFAULT_CLOUD_SERVER_URL = 'https://loomdeck.xu756.top'
+export const AUTO_SYNC_INTERVAL_MINUTES = 180 // 每 3 小时后台自动同步检查一次
+export const AUTO_SYNC_INTERVAL_MS = AUTO_SYNC_INTERVAL_MINUTES * 60 * 1000
+export const STARTUP_SYNC_COOLDOWN_MS = 30 * 1000 // 打开多个新标签页时 30 秒内去重
 
 export function normalizeServerUrl(raw?: string): string {
   const trimmed = (raw || '').trim().replace(/\/+$/, '')
@@ -293,10 +301,16 @@ export async function refreshCloudProfile(
 
 export async function pushWorkspaceToCloud(
   account: SyncAccountState,
-  options?: { force?: boolean; source?: 'auto' | 'manual' }
+  options?: {
+    force?: boolean
+    source?: 'auto' | 'manual'
+    payloadOverride?: LoomDeckBackupPayload
+  }
 ): Promise<{
   account: SyncAccountState
   revision: number
+  unchanged: boolean
+  checksum: string
   summary: {
     quickLinksCount: number
     groupsCount: number
@@ -308,7 +322,10 @@ export async function pushWorkspaceToCloud(
     throw new Error('请先登录云同步账号')
   }
   const base = normalizeServerUrl(account.serverUrl)
-  const payload = await buildWorkspaceBackup({ includeToken: false })
+  const payload =
+    options?.payloadOverride ??
+    (await buildWorkspaceBackup({ includeToken: false }))
+  const localChecksum = await computeWorkspaceChecksum(payload)
   const { deviceName, extensionVersion } = getDeviceMeta()
 
   const res = await fetch(`${base}/api/ext/sync`, {
@@ -330,8 +347,12 @@ export async function pushWorkspaceToCloud(
   const json = (await res.json().catch(() => ({}))) as {
     error?: string
     code?: string
+    unchanged?: boolean
     revision?: number
+    checksum?: string
     serverRevision?: number
+    serverUpdatedAt?: string
+    serverDeviceName?: string
     summary?: {
       quickLinksCount: number
       groupsCount: number
@@ -342,11 +363,26 @@ export async function pushWorkspaceToCloud(
 
   if (!res.ok || typeof json.revision !== 'number') {
     const errMsg = json.error || `推送同步失败（HTTP ${res.status}）`
-    await saveSyncAccount({
-      ...account,
-      status: 'error',
-      lastError: errMsg,
-    })
+    if (json.code === 'REVISION_CONFLICT') {
+      const conflict: SyncConflictInfo = {
+        remoteRevision: json.serverRevision ?? account.revision + 1,
+        remoteDeviceName: json.serverDeviceName,
+        remoteUpdatedAt: json.serverUpdatedAt,
+        detectedAt: Date.now(),
+      }
+      await saveSyncAccount({
+        ...account,
+        status: 'connected',
+        conflict,
+        lastError: undefined,
+      })
+    } else {
+      await saveSyncAccount({
+        ...account,
+        status: 'connected',
+        lastError: errMsg,
+      })
+    }
     const err = new Error(errMsg) as Error & {
       code?: string
       serverRevision?: number
@@ -356,11 +392,17 @@ export async function pushWorkspaceToCloud(
     throw err
   }
 
+  const resolvedChecksum = json.checksum || localChecksum
+  const now = Date.now()
   const next: SyncAccountState = {
     ...account,
     status: 'connected',
     revision: json.revision,
-    lastSyncedAt: Date.now(),
+    lastSyncedAt: now,
+    lastAutoCheckAt: now,
+    lastSyncedChecksum: resolvedChecksum,
+    localDirty: false,
+    conflict: undefined,
     lastError: undefined,
   }
   await saveSyncAccount(next)
@@ -368,6 +410,8 @@ export async function pushWorkspaceToCloud(
   return {
     account: next,
     revision: json.revision,
+    unchanged: Boolean(json.unchanged),
+    checksum: resolvedChecksum,
     summary: json.summary ?? {
       quickLinksCount: payload.data.quickLinks.length,
       groupsCount:
@@ -377,6 +421,39 @@ export async function pushWorkspaceToCloud(
       todosCount: payload.data.todos.length,
     },
   }
+}
+
+interface RemoteSyncWorkspaceResponse {
+  error?: string
+  maxSyncSnapshots?: number
+  workspace?: {
+    revision: number
+    checksum?: string
+    deviceName?: string
+    payload: LoomDeckBackupPayload
+    updatedAt: string
+  } | null
+  snapshots?: CloudSyncSnapshot[]
+}
+
+async function fetchRemoteSyncState(
+  account: SyncAccountState,
+  recordLog = false
+): Promise<RemoteSyncWorkspaceResponse> {
+  if (!account.token) {
+    throw new Error('请先登录云同步账号')
+  }
+  const base = normalizeServerUrl(account.serverUrl)
+  const suffix = recordLog ? '?recordLog=1' : ''
+  const res = await fetch(`${base}/api/ext/sync${suffix}`, {
+    method: 'GET',
+    headers: buildAuthHeaders(account.token),
+  })
+  const json = (await res.json().catch(() => ({}))) as RemoteSyncWorkspaceResponse
+  if (!res.ok) {
+    throw new Error(json.error || `拉取云端数据失败（HTTP ${res.status}）`)
+  }
+  return json
 }
 
 export async function pullWorkspaceFromCloud(
@@ -392,25 +469,7 @@ export async function pullWorkspaceFromCloud(
     todosCount: number
   }
 }> {
-  if (!account.token) {
-    throw new Error('请先登录云同步账号')
-  }
-  const base = normalizeServerUrl(account.serverUrl)
-  const res = await fetch(`${base}/api/ext/sync?recordLog=1`, {
-    method: 'GET',
-    headers: buildAuthHeaders(account.token),
-  })
-  const json = (await res.json().catch(() => ({}))) as {
-    error?: string
-    workspace?: {
-      revision: number
-      payload: LoomDeckBackupPayload
-      updatedAt: string
-    } | null
-  }
-  if (!res.ok) {
-    throw new Error(json.error || `拉取云端数据失败（HTTP ${res.status}）`)
-  }
+  const json = await fetchRemoteSyncState(account, true)
 
   if (!json.workspace?.payload) {
     return {
@@ -423,11 +482,19 @@ export async function pullWorkspaceFromCloud(
   const restored = await restoreWorkspaceBackup(
     JSON.stringify(json.workspace.payload)
   )
+  const canonicalChecksum = await computeWorkspaceChecksum(
+    json.workspace.payload
+  )
+  const now = Date.now()
   const next: SyncAccountState = {
     ...account,
     status: 'connected',
     revision: json.workspace.revision,
-    lastSyncedAt: Date.now(),
+    lastSyncedAt: now,
+    lastAutoCheckAt: now,
+    lastSyncedChecksum: canonicalChecksum,
+    localDirty: false,
+    conflict: undefined,
     lastError: undefined,
   }
   await saveSyncAccount(next)
@@ -437,6 +504,213 @@ export async function pullWorkspaceFromCloud(
     hasRemote: true,
     revision: json.workspace.revision,
     restored,
+  }
+}
+
+export type SmartSyncOutcome =
+  | {
+      outcome: 'unchanged'
+      account: SyncAccountState
+      revision: number
+    }
+  | {
+      outcome: 'pushed'
+      account: SyncAccountState
+      revision: number
+    }
+  | {
+      outcome: 'pulled'
+      account: SyncAccountState
+      revision: number
+      deviceName?: string
+    }
+  | {
+      outcome: 'conflict'
+      account: SyncAccountState
+      conflict: SyncConflictInfo
+    }
+
+/**
+ * 智能云同步决策（用于打开新标签页、每 3 小时定时同步与多设备校验）：
+ * 1. 先比对本地与云端规范化内容校验和：完全一致时不生成任何新版本；
+ * 2. 云端为空 -> 初始化推送 v1；
+ * 3. 云端有更新且本地无未同步修改 -> 自动拉取云端；
+ * 4. 云端无新版本且本地有改动（单设备场景） -> 本地即为最新，推送并生成新版本；
+ * 5. 云端有更新且本地也有不同改动（多设备冲突） -> 不覆盖任何一方，标记冲突供用户一键智能合并/选择。
+ */
+export async function performSmartCloudSync(
+  account: SyncAccountState,
+  options?: { trigger?: 'startup' | 'periodic' | 'manual' }
+): Promise<SmartSyncOutcome> {
+  if (!account.token) {
+    throw new Error('请先登录云同步账号')
+  }
+
+  const remote = await fetchRemoteSyncState(account, false)
+  const localPayload = await buildWorkspaceBackup({ includeToken: false })
+  const localChecksum = await computeWorkspaceChecksum(localPayload)
+  const now = Date.now()
+
+  // Case 1: 云端尚未初始化
+  if (!remote.workspace?.payload) {
+    const pushed = await pushWorkspaceToCloud(account, {
+      force: true,
+      source: options?.trigger === 'manual' ? 'manual' : 'auto',
+      payloadOverride: localPayload,
+    })
+    return {
+      outcome: 'pushed',
+      account: pushed.account,
+      revision: pushed.revision,
+    }
+  }
+
+  const remoteWorkspace = remote.workspace
+  const remoteChecksum = await computeWorkspaceChecksum(remoteWorkspace.payload)
+
+  // Case 2: 本地内容与云端完全一致 -> 不创建版本，仅对齐版本信息与检查时间
+  if (localChecksum === remoteChecksum) {
+    const next: SyncAccountState = {
+      ...account,
+      status: 'connected',
+      revision: remoteWorkspace.revision,
+      lastSyncedChecksum: remoteChecksum,
+      lastAutoCheckAt: now,
+      localDirty: false,
+      conflict: undefined,
+      lastError: undefined,
+    }
+    await saveSyncAccount(next)
+    return {
+      outcome: 'unchanged',
+      account: next,
+      revision: remoteWorkspace.revision,
+    }
+  }
+
+  const remoteIsAhead = remoteWorkspace.revision > account.revision
+  const localChangedSinceLastSync = Boolean(
+    account.localDirty &&
+      (!account.lastSyncedChecksum ||
+        localChecksum !== account.lastSyncedChecksum)
+  )
+
+  // Case 3: 云端版本更新，且本地无未同步修改 -> 自动拉取最新云端配置
+  if (remoteIsAhead && !localChangedSinceLastSync) {
+    await restoreWorkspaceBackup(JSON.stringify(remoteWorkspace.payload))
+    const next: SyncAccountState = {
+      ...account,
+      status: 'connected',
+      revision: remoteWorkspace.revision,
+      lastSyncedAt: now,
+      lastAutoCheckAt: now,
+      lastSyncedChecksum: remoteChecksum,
+      localDirty: false,
+      conflict: undefined,
+      lastError: undefined,
+    }
+    await saveSyncAccount(next)
+    return {
+      outcome: 'pulled',
+      account: next,
+      revision: remoteWorkspace.revision,
+      deviceName: remoteWorkspace.deviceName,
+    }
+  }
+
+  // Case 4: 云端版本未前进（单设备或仅当前设备有改动）-> 本地即为最新，推送生成新版本
+  if (!remoteIsAhead) {
+    const pushed = await pushWorkspaceToCloud(account, {
+      force: false,
+      source: options?.trigger === 'manual' ? 'manual' : 'auto',
+      payloadOverride: localPayload,
+    })
+    return {
+      outcome: pushed.unchanged ? 'unchanged' : 'pushed',
+      account: pushed.account,
+      revision: pushed.revision,
+    }
+  }
+
+  // Case 5: 多设备真实冲突（云端已更新，且本地也有与上次同步不同的修改）
+  const conflict: SyncConflictInfo = {
+    remoteRevision: remoteWorkspace.revision,
+    remoteDeviceName: remoteWorkspace.deviceName,
+    remoteUpdatedAt: remoteWorkspace.updatedAt,
+    detectedAt: now,
+  }
+  const next: SyncAccountState = {
+    ...account,
+    status: 'connected',
+    lastAutoCheckAt: now,
+    localDirty: true,
+    conflict,
+    lastError: undefined,
+  }
+  await saveSyncAccount(next)
+  return {
+    outcome: 'conflict',
+    account: next,
+    conflict,
+  }
+}
+
+export async function resolveCloudSyncConflict(
+  account: SyncAccountState,
+  strategy: 'merge' | 'local' | 'remote'
+): Promise<{
+  account: SyncAccountState
+  revision: number
+  strategy: 'merge' | 'local' | 'remote'
+}> {
+  if (strategy === 'local') {
+    const pushed = await pushWorkspaceToCloud(account, {
+      force: true,
+      source: 'manual',
+    })
+    return {
+      account: pushed.account,
+      revision: pushed.revision,
+      strategy,
+    }
+  }
+
+  if (strategy === 'remote') {
+    const pulled = await pullWorkspaceFromCloud(account)
+    return {
+      account: pulled.account,
+      revision: pulled.revision,
+      strategy,
+    }
+  }
+
+  // Smart Merge: combine local + remote, apply locally, then push merged snapshot
+  const remote = await fetchRemoteSyncState(account, false)
+  if (!remote.workspace?.payload) {
+    const pushed = await pushWorkspaceToCloud(account, {
+      force: true,
+      source: 'manual',
+    })
+    return {
+      account: pushed.account,
+      revision: pushed.revision,
+      strategy,
+    }
+  }
+
+  const localPayload = await buildWorkspaceBackup({ includeToken: false })
+  const merged = mergeWorkspacePayloads(localPayload, remote.workspace.payload)
+  await restoreWorkspaceBackup(JSON.stringify(merged))
+
+  const pushed = await pushWorkspaceToCloud(account, {
+    force: true,
+    source: 'manual',
+    payloadOverride: merged,
+  })
+  return {
+    account: pushed.account,
+    revision: pushed.revision,
+    strategy,
   }
 }
 
@@ -459,26 +733,14 @@ export async function fetchCloudSnapshots(
   account: SyncAccountState
 ): Promise<{
   currentRevision: number
+  maxSyncSnapshots: number
   snapshots: CloudSyncSnapshot[]
 }> {
-  if (!account.token) {
-    throw new Error('请先登录云同步账号')
-  }
-  const base = normalizeServerUrl(account.serverUrl)
-  const res = await fetch(`${base}/api/ext/sync`, {
-    method: 'GET',
-    headers: buildAuthHeaders(account.token),
-  })
-  const json = (await res.json().catch(() => ({}))) as {
-    error?: string
-    workspace?: { revision: number } | null
-    snapshots?: CloudSyncSnapshot[]
-  }
-  if (!res.ok) {
-    throw new Error(json.error || `获取版本列表失败（HTTP ${res.status}）`)
-  }
+  const json = await fetchRemoteSyncState(account, false)
   return {
     currentRevision: json.workspace?.revision ?? 0,
+    maxSyncSnapshots:
+      json.maxSyncSnapshots ?? account.user?.group?.maxSyncSnapshots ?? 10,
     snapshots: Array.isArray(json.snapshots) ? json.snapshots : [],
   }
 }
@@ -513,11 +775,17 @@ export async function restoreCloudSnapshot(
   }
 
   await restoreWorkspaceBackup(JSON.stringify(json.payload))
+  const checksum = await computeWorkspaceChecksum(json.payload)
+  const now = Date.now()
   const next: SyncAccountState = {
     ...account,
     status: 'connected',
     revision: json.revision,
-    lastSyncedAt: Date.now(),
+    lastSyncedAt: now,
+    lastAutoCheckAt: now,
+    lastSyncedChecksum: checksum,
+    localDirty: false,
+    conflict: undefined,
     lastError: undefined,
   }
   await saveSyncAccount(next)

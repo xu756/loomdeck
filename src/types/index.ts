@@ -232,6 +232,13 @@ export interface CloudUserProfile {
   subscription: CloudUserSubscription | null
 }
 
+export interface SyncConflictInfo {
+  remoteRevision: number
+  remoteDeviceName?: string
+  remoteUpdatedAt?: string
+  detectedAt: number
+}
+
 export interface SyncAccountState {
   serverUrl: string
   provider: 'none' | 'email' | 'github' | 'google'
@@ -241,6 +248,11 @@ export interface SyncAccountState {
   autoSync: boolean
   revision: number
   lastSyncedAt?: number
+  lastSyncedChecksum?: string
+  lastAutoCheckAt?: number
+  localDirty?: boolean
+  localModifiedAt?: number
+  conflict?: SyncConflictInfo
   lastError?: string
 }
 

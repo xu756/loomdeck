@@ -1,4 +1,8 @@
-import { STORAGE_KEYS } from '@/lib/chrome-adapter'
+import { getSyncAccount, STORAGE_KEYS } from '@/lib/chrome-adapter'
+import {
+  AUTO_SYNC_INTERVAL_MINUTES,
+  performSmartCloudSync,
+} from '@/lib/cloud-sync'
 import {
   buildBrowsingRedirectRules,
   buildProxyUrl,
@@ -12,6 +16,31 @@ const recentlyProxiedUrls = new Map<string, number>()
 const DEDUPE_TTL_MS = 15_000
 
 const MANAGED_DNR_RULE_IDS = [1001, 1002, 1003, 1004]
+const PERIODIC_SYNC_ALARM_NAME = 'loomdeck-periodic-cloud-sync'
+
+// Track GitHub repo visibility reported by content scripts so background download interception knows private repos
+const privateReposByNwo = new Map<string, boolean>()
+
+function extractGitHubNwoFromUrl(rawUrl?: string): string | null {
+  if (!rawUrl) return null
+  try {
+    const parsed = new URL(rawUrl)
+    const host = parsed.hostname.toLowerCase()
+    if (
+      host === 'github.com' ||
+      host === 'raw.githubusercontent.com' ||
+      host === 'codeload.github.com'
+    ) {
+      const parts = parsed.pathname.split('/').filter(Boolean)
+      if (parts.length >= 2) {
+        return `${parts[0]}/${parts[1].replace(/\.git$/i, '')}`.toLowerCase()
+      }
+    }
+  } catch {
+    return null
+  }
+  return null
+}
 
 // Lightweight LRU cache for accelerated GitHub avatars & README images
 const IMAGE_CACHE_MAX = 120
@@ -238,10 +267,15 @@ if (typeof chrome !== 'undefined' && chrome.downloads?.onCreated) {
       // ignore if already cancelled
     }
 
+    const nwo =
+      extractGitHubNwoFromUrl(targetUrl) ??
+      extractGitHubNwoFromUrl(downloadItem.referrer)
+    const knownPrivate = nwo ? privateReposByNwo.get(nwo) === true : false
+
     const shouldUseToken =
       Boolean(settings.githubToken) &&
       settings.privateRepoEnabled &&
-      !settings.autoDetectPrivateRepo
+      (!settings.autoDetectPrivateRepo || knownPrivate)
 
     await triggerProxiedDownload(targetUrl, settings, shouldUseToken)
   })
@@ -252,15 +286,35 @@ if (typeof chrome !== 'undefined' && chrome.downloads?.onCreated) {
 if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (
+      message?.action === 'report-repo-visibility' &&
+      typeof message.nwo === 'string'
+    ) {
+      privateReposByNwo.set(
+        message.nwo.toLowerCase(),
+        Boolean(message.isPrivate)
+      )
+      if (privateReposByNwo.size > 200) {
+        const oldest = privateReposByNwo.keys().next().value
+        if (oldest) privateReposByNwo.delete(oldest)
+      }
+      sendResponse({ ok: true })
+      return false
+    }
+
+    if (
       message?.action === 'download-via-proxy' &&
       typeof message.url === 'string'
     ) {
       ;(async () => {
         const settings = await loadAcceleratorSettings()
+        const nwo = extractGitHubNwoFromUrl(message.url)
+        const isPrivate =
+          Boolean(message.isPrivate) ||
+          (nwo ? privateReposByNwo.get(nwo) === true : false)
         const useToken =
           Boolean(settings.githubToken) &&
           settings.privateRepoEnabled &&
-          (Boolean(message.isPrivate) || !settings.autoDetectPrivateRepo)
+          (isPrivate || !settings.autoDetectPrivateRepo)
         const ok = await triggerProxiedDownload(message.url, settings, useToken)
         sendResponse({ ok })
       })()
@@ -351,14 +405,46 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
   })
 }
 
+// ─── Periodic Cloud Sync Alarm (Every 3 Hours) ───────────────────────────────
+
+function ensurePeriodicSyncAlarm() {
+  if (typeof chrome === 'undefined' || !chrome.alarms?.create) return
+  try {
+    chrome.alarms.create(PERIODIC_SYNC_ALARM_NAME, {
+      periodInMinutes: AUTO_SYNC_INTERVAL_MINUTES,
+    })
+  } catch {
+    // ignore
+  }
+}
+
+async function runBackgroundPeriodicSync() {
+  try {
+    const account = await getSyncAccount()
+    if (account.status !== 'connected' || !account.token || !account.autoSync) {
+      return
+    }
+    await performSmartCloudSync(account, { trigger: 'periodic' })
+  } catch {
+    // silent background sync error
+  }
+}
+
 // ─── Storage & Lifecycle Hooks ───────────────────────────────────────────────
 
 if (typeof chrome !== 'undefined') {
+  chrome.alarms?.onAlarm?.addListener((alarm) => {
+    if (alarm.name === PERIODIC_SYNC_ALARM_NAME) {
+      void runBackgroundPeriodicSync()
+    }
+  })
   chrome.runtime?.onInstalled?.addListener(() => {
     void syncBrowsingRedirectRules()
+    ensurePeriodicSyncAlarm()
   })
   chrome.runtime?.onStartup?.addListener(() => {
     void syncBrowsingRedirectRules()
+    ensurePeriodicSyncAlarm()
   })
   chrome.storage?.onChanged?.addListener((changes, area) => {
     if (area === 'local' && changes[STORAGE_KEYS.accelerator]) {
@@ -371,8 +457,9 @@ if (typeof chrome !== 'undefined') {
       void syncBrowsingRedirectRules(next)
     }
   })
-  // Sync rules immediately on service worker wake
+  // Sync rules & periodic sync alarm immediately on service worker wake
   void syncBrowsingRedirectRules()
+  ensurePeriodicSyncAlarm()
 }
 
 // ─── Duplicate Blank New Tab Cleanup & Tab Sync ──────────────────────────────

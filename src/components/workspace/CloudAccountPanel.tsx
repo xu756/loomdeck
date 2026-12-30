@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  AlertTriangle,
   Cloud,
   CloudDownload,
   CloudUpload,
   Crown,
   ExternalLink,
+  GitMerge,
   History,
   Loader2,
   LogOut,
@@ -45,6 +47,7 @@ import {
   pullWorkspaceFromCloud,
   pushWorkspaceToCloud,
   refreshCloudProfile,
+  resolveCloudSyncConflict,
   restoreCloudSnapshot,
   sendRegisterCodeCloud,
   sendTestDigestEmailCloud,
@@ -116,6 +119,9 @@ export function CloudAccountPanel({
 
   const [versionsOpen, setVersionsOpen] = useState(showVersionsByDefault)
   const [snapshots, setSnapshots] = useState<CloudSyncSnapshot[]>([])
+  const [maxSnapshots, setMaxSnapshots] = useState<number>(
+    account.user?.group?.maxSyncSnapshots ?? 10
+  )
   const [loadingSnapshots, setLoadingSnapshots] = useState(false)
   const [snapshotsError, setSnapshotsError] = useState<string | null>(null)
   const [restoringId, setRestoringId] = useState<string | null>(null)
@@ -133,6 +139,12 @@ export function CloudAccountPanel({
   }, [account.serverUrl])
 
   useEffect(() => {
+    if (account.user?.group?.maxSyncSnapshots) {
+      setMaxSnapshots(account.user.group.maxSyncSnapshots)
+    }
+  }, [account.user?.group?.maxSyncSnapshots])
+
+  useEffect(() => {
     if (cooldown <= 0) return
     const timer = setInterval(() => {
       setCooldown((prev) => (prev > 1 ? prev - 1 : 0))
@@ -147,6 +159,7 @@ export function CloudAccountPanel({
     try {
       const res = await fetchCloudSnapshots(account)
       setSnapshots(res.snapshots)
+      setMaxSnapshots(res.maxSyncSnapshots)
     } catch (err) {
       setSnapshotsError(
         err instanceof Error ? err.message : '加载版本列表失败'
@@ -348,9 +361,17 @@ export function CloudAccountPanel({
         source: 'manual',
       })
       queryClient.setQueryData(QUERY_KEYS.syncAccount, res.account)
-      toast.success(
-        `已推送 v${res.revision}（${res.summary.quickLinksCount} 链接 · ${res.summary.groupsCount} 分组）`
-      )
+      if (res.unchanged) {
+        toast.info(
+          lang === 'zh-CN'
+            ? `内容与云端 v${res.revision} 一致，未生成重复版本`
+            : `Already up to date with cloud v${res.revision}`
+        )
+      } else {
+        toast.success(
+          `已推送 v${res.revision}（${res.summary.quickLinksCount} 链接 · ${res.summary.groupsCount} 分组）`
+        )
+      }
       if (versionsOpen) {
         void loadSnapshots()
       }
@@ -358,15 +379,35 @@ export function CloudAccountPanel({
       await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.syncAccount })
       const typed = err as Error & { code?: string }
       if (typed.code === 'REVISION_CONFLICT') {
-        toast.error(typed.message, {
-          action: {
-            label: '强制覆盖',
-            onClick: () => void handlePush(true),
-          },
-        })
+        toast.warning('检测到多设备版本冲突，请在下方选择合并或覆盖方式')
       } else {
         toast.error(typed.message || '推送失败')
       }
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const handleResolveConflict = async (
+    strategy: 'merge' | 'local' | 'remote'
+  ) => {
+    setBusy(`conflict-${strategy}`)
+    try {
+      const res = await resolveCloudSyncConflict(account, strategy)
+      queryClient.setQueryData(QUERY_KEYS.syncAccount, res.account)
+      await invalidateWorkspaceQueries()
+      if (strategy === 'merge') {
+        toast.success(`已智能合并本地与云端配置（v${res.revision}）`)
+      } else if (strategy === 'local') {
+        toast.success(`已以本地配置为准覆盖云端（v${res.revision}）`)
+      } else {
+        toast.success(`已以云端配置为准同步到本地（v${res.revision}）`)
+      }
+      if (versionsOpen) {
+        void loadSnapshots()
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '冲突处理失败')
     } finally {
       setBusy(null)
     }
@@ -660,6 +701,18 @@ export function CloudAccountPanel({
                 <Badge variant='outline' className='h-5 font-mono text-[10px]'>
                   v{account.revision}
                 </Badge>
+                {account.conflict ? (
+                  <Badge variant='warning' className='h-5 px-1.5 text-[10px]'>
+                    {lang === 'zh-CN' ? '版本冲突' : 'Conflict'}
+                  </Badge>
+                ) : account.localDirty ? (
+                  <Badge
+                    variant='outline'
+                    className='h-5 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] text-amber-700 dark:text-amber-300'
+                  >
+                    {lang === 'zh-CN' ? '有未同步修改' : 'Pending sync'}
+                  </Badge>
+                ) : null}
               </div>
               <p className='truncate text-[11px] text-muted-foreground'>
                 {account.user?.email}
@@ -765,8 +818,15 @@ export function CloudAccountPanel({
             </Button>
           </div>
 
-          <label className='flex cursor-pointer items-center gap-2 text-xs text-muted-foreground'>
-            <span>{lang === 'zh-CN' ? '自动同步' : 'Auto sync'}</span>
+          <label
+            className='flex cursor-pointer items-center gap-2 text-xs text-muted-foreground'
+            title={
+              lang === 'zh-CN'
+                ? '打开时与每 3 小时自动检查同步，仅在内容变化时生成新版本'
+                : 'Auto-checks on open and every 3 hours; creates a version only when content differs'
+            }
+          >
+            <span>{lang === 'zh-CN' ? '定时同步 (3h)' : 'Auto sync (3h)'}</span>
             <Switch
               checked={account.autoSync}
               onCheckedChange={(autoSync) =>
@@ -775,6 +835,72 @@ export function CloudAccountPanel({
             />
           </label>
         </div>
+
+        {account.conflict && (
+          <div className='space-y-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs'>
+            <div className='flex items-start gap-2'>
+              <AlertTriangle className='mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400' />
+              <div className='min-w-0 space-y-0.5'>
+                <p className='font-medium text-foreground'>
+                  {lang === 'zh-CN'
+                    ? `多设备版本冲突：云端已有 v${account.conflict.remoteRevision}，本地基于 v${account.revision} 也有修改`
+                    : `Sync conflict: cloud is v${account.conflict.remoteRevision} while local changed from v${account.revision}`}
+                </p>
+                <p className='text-[11px] text-muted-foreground'>
+                  {account.conflict.remoteDeviceName
+                    ? `云端来源：${account.conflict.remoteDeviceName}`
+                    : '其他设备更新了云端配置'}
+                  {account.conflict.remoteUpdatedAt
+                    ? ` · ${new Date(account.conflict.remoteUpdatedAt).toLocaleString('zh-CN')}`
+                    : ''}
+                  {' · 智能合并会保留双方新增的快捷方式、会话、待办与阅读队列。'}
+                </p>
+              </div>
+            </div>
+            <div className='flex flex-wrap gap-2'>
+              <Button
+                type='button'
+                size='sm'
+                className='h-7 gap-1.5 text-[11px]'
+                disabled={busy !== null}
+                onClick={() => void handleResolveConflict('merge')}
+              >
+                {busy === 'conflict-merge' ? (
+                  <Loader2 className='h-3 w-3 animate-spin' />
+                ) : (
+                  <GitMerge className='h-3 w-3' />
+                )}
+                <span>{lang === 'zh-CN' ? '智能合并（推荐）' : 'Smart merge'}</span>
+              </Button>
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                className='h-7 gap-1 text-[11px]'
+                disabled={busy !== null}
+                onClick={() => void handleResolveConflict('local')}
+              >
+                {busy === 'conflict-local' && (
+                  <Loader2 className='h-3 w-3 animate-spin' />
+                )}
+                <span>{lang === 'zh-CN' ? '以本地为准' : 'Keep local'}</span>
+              </Button>
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                className='h-7 gap-1 text-[11px]'
+                disabled={busy !== null}
+                onClick={() => void handleResolveConflict('remote')}
+              >
+                {busy === 'conflict-remote' && (
+                  <Loader2 className='h-3 w-3 animate-spin' />
+                )}
+                <span>{lang === 'zh-CN' ? '以云端为准' : 'Use cloud'}</span>
+              </Button>
+            </div>
+          </div>
+        )}
 
         {emailPanelOpen && (
           <div className='space-y-2.5 rounded-xl border border-border/70 bg-muted/30 p-3 text-xs'>
@@ -891,9 +1017,9 @@ export function CloudAccountPanel({
               size='sm'
               variant='outline'
               className='h-6 px-2 text-[11px]'
-              onClick={() => void handlePush(true)}
+              onClick={() => void handlePush(false)}
             >
-              强制覆盖
+              重试
             </Button>
           </div>
         )}
@@ -902,14 +1028,17 @@ export function CloudAccountPanel({
       {versionsOpen && (
         <div className='overflow-hidden rounded-xl border border-border/80 bg-card/70'>
           <div className='flex items-center justify-between border-b border-border/60 px-3.5 py-2 text-xs'>
-            <div className='flex items-center gap-2 font-medium text-foreground'>
+            <div className='flex flex-wrap items-center gap-2 font-medium text-foreground'>
               <History className='h-3.5 w-3.5 text-primary' />
               <span>{lang === 'zh-CN' ? '云端版本列表' : 'Version History'}</span>
-              {snapshots.length > 0 && (
-                <span className='font-mono text-[11px] font-normal text-muted-foreground'>
-                  ({snapshots.length})
-                </span>
-              )}
+              <span className='font-mono text-[11px] font-normal text-muted-foreground'>
+                ({snapshots.length}/{maxSnapshots})
+              </span>
+              <span className='hidden sm:inline text-[10px] font-normal text-muted-foreground'>
+                {lang === 'zh-CN'
+                  ? '仅内容变化时生成，超出自动覆盖旧版本'
+                  : 'Rolling limit, oldest auto-pruned'}
+              </span>
             </div>
             <Button
               type='button'

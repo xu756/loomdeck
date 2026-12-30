@@ -4,6 +4,7 @@ import {
   buildProxyUrl,
   buildRepoWebBoostUrl,
   DEFAULT_ACCELERATOR_SETTINGS,
+  detectGitHubRepoVisibility,
   getAllProxyNodes,
   parseGitHubResource,
   shouldAcceleratePageImageUrl,
@@ -17,6 +18,9 @@ const INJECTED_CLASS = 'th-gh-injected'
 let currentSettings: AcceleratorSettings = { ...DEFAULT_ACCELERATOR_SETTINGS }
 let observerTimer: number | null = null
 const processedImages = new WeakSet<HTMLImageElement>()
+const repoVisibilityCache = new Map<string, boolean>()
+let lastInjectedSignature = ''
+let lastReportedVisibilityKey = ''
 
 function ensureStyles() {
   if (document.getElementById(STYLE_ID)) return
@@ -158,33 +162,6 @@ function ensureStyles() {
   document.head.appendChild(style)
 }
 
-function detectIsPrivateRepo(): boolean {
-  const header = document.querySelector(
-    '#repository-container-header, main header'
-  )
-  if (!header) return false
-  const labels = header.querySelectorAll(
-    '.Label, [data-testid="repository-visibility-label"], span'
-  )
-  for (const el of labels) {
-    const text = el.textContent?.trim()
-    if (
-      text === 'Private' ||
-      text === 'Internal' ||
-      text === 'Private template'
-    ) {
-      return true
-    }
-  }
-  return false
-}
-
-function shouldUseTokenOnCurrentPage(settings: AcceleratorSettings): boolean {
-  if (!settings.githubToken || !settings.privateRepoEnabled) return false
-  if (!settings.autoDetectPrivateRepo) return true
-  return detectIsPrivateRepo()
-}
-
 function extractCurrentRepoInfo(): { owner: string; repo: string } | null {
   if (location.hostname !== 'github.com') return null
   const parts = location.pathname.split('/').filter(Boolean)
@@ -206,6 +183,54 @@ function extractCurrentRepoInfo(): { owner: string; repo: string } | null {
   ])
   if (reserved.has(parts[0].toLowerCase())) return null
   return { owner: parts[0], repo: parts[1] }
+}
+
+function reportRepoVisibilityToBackground(nwo: string, isPrivate: boolean) {
+  const key = `${nwo}:${isPrivate ? '1' : '0'}`
+  if (key === lastReportedVisibilityKey) return
+  lastReportedVisibilityKey = key
+  if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+    chrome.runtime
+      .sendMessage({
+        action: 'report-repo-visibility',
+        nwo,
+        isPrivate,
+      })
+      .catch?.(() => {})
+  }
+}
+
+function detectIsPrivateRepo(): boolean {
+  const repoInfo = extractCurrentRepoInfo()
+  const nwo = repoInfo
+    ? `${repoInfo.owner}/${repoInfo.repo}`.toLowerCase()
+    : null
+  const detected = detectGitHubRepoVisibility(document, repoInfo)
+
+  if (detected === 'private') {
+    if (nwo) {
+      repoVisibilityCache.set(nwo, true)
+      reportRepoVisibilityToBackground(nwo, true)
+    }
+    return true
+  }
+  if (detected === 'public') {
+    if (nwo) {
+      repoVisibilityCache.set(nwo, false)
+      reportRepoVisibilityToBackground(nwo, false)
+    }
+    return false
+  }
+  if (nwo && repoVisibilityCache.has(nwo)) {
+    return repoVisibilityCache.get(nwo) === true
+  }
+  return false
+}
+
+function shouldUseTokenOnCurrentPage(settings: AcceleratorSettings): boolean {
+  if (!settings.githubToken || !settings.privateRepoEnabled) return false
+  if (!settings.autoDetectPrivateRepo) return true
+  return detectIsPrivateRepo()
 }
 
 function clearInjectedNodes() {
@@ -364,7 +389,6 @@ function createBoostActionGroup(
   wrap.style.alignItems = 'center'
 
   const proxied = buildDownloadHref(originalUrl)
-  const isPrivate = detectIsPrivateRepo()
 
   const link = document.createElement('a')
   link.href = proxied
@@ -374,6 +398,11 @@ function createBoostActionGroup(
   link.rel = 'noopener noreferrer'
   if (openDirectInTab) {
     link.target = '_blank'
+    const refreshHref = () => {
+      link.href = buildDownloadHref(originalUrl)
+    }
+    link.addEventListener('mousedown', refreshHref)
+    link.addEventListener('click', refreshHref)
   } else {
     link.addEventListener('click', (e) => {
       if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
@@ -382,7 +411,7 @@ function createBoostActionGroup(
         chrome.runtime.sendMessage({
           action: 'download-via-proxy',
           url: originalUrl,
-          isPrivate,
+          isPrivate: detectIsPrivateRepo(),
         })
       }
     })
@@ -396,7 +425,9 @@ function createBoostActionGroup(
   copyBtn.addEventListener('click', async (e) => {
     e.preventDefault()
     e.stopPropagation()
-    const ok = await copyText(proxied)
+    const freshProxied = buildDownloadHref(originalUrl)
+    link.href = freshProxied
+    const ok = await copyText(freshProxied)
     if (ok) {
       copyBtn.textContent = '已复制'
       setTimeout(() => {
@@ -607,9 +638,18 @@ function injectGitClonePanels() {
 
 function runInjectionPass() {
   if (!currentSettings.enabled) {
+    lastInjectedSignature = ''
     clearInjectedNodes()
     return
   }
+
+  const useTokenNow = shouldUseTokenOnCurrentPage(currentSettings)
+  const nextSignature = `${location.pathname}|${useTokenNow ? '1' : '0'}|${currentSettings.activeDomain}|${currentSettings.tokenMode}`
+  if (lastInjectedSignature && lastInjectedSignature !== nextSignature) {
+    clearInjectedNodes()
+  }
+  lastInjectedSignature = nextSignature
+
   ensureStyles()
   acceleratePageImages()
   injectRepoHeaderQuickAction()

@@ -165,13 +165,21 @@ export function TopNav() {
             onClick={() => setCloudDialogOpen(true)}
             title={
               isConnected
-                ? wsConnected
+                ? account.conflict
                   ? lang === 'zh-CN'
-                    ? 'LoomDeck Cloud · WebSocket 实时同步在线'
-                    : 'LoomDeck Cloud · Live WebSocket sync active'
-                  : lang === 'zh-CN'
-                    ? 'LoomDeck Cloud · 已连接（实时通道重连中）'
-                    : 'LoomDeck Cloud · Connected (reconnecting live sync)'
+                    ? `LoomDeck Cloud · 检测到多设备版本冲突（云端 v${account.conflict.remoteRevision}）`
+                    : `LoomDeck Cloud · Multi-device conflict (cloud v${account.conflict.remoteRevision})`
+                  : account.localDirty
+                    ? lang === 'zh-CN'
+                      ? 'LoomDeck Cloud · 本地有待同步修改'
+                      : 'LoomDeck Cloud · Local changes pending sync'
+                    : wsConnected
+                      ? lang === 'zh-CN'
+                        ? 'LoomDeck Cloud · 已同步（实时通知在线）'
+                        : 'LoomDeck Cloud · Synced (live updates on)'
+                      : lang === 'zh-CN'
+                        ? 'LoomDeck Cloud · 已连接'
+                        : 'LoomDeck Cloud · Connected'
                 : lang === 'zh-CN'
                   ? '登录云同步'
                   : 'Sign in for cloud sync'
@@ -179,8 +187,8 @@ export function TopNav() {
             aria-label={
               isConnected
                 ? lang === 'zh-CN'
-                  ? '云端同步与个人日志'
-                  : 'Cloud sync & logs'
+                  ? '云端同步与版本列表'
+                  : 'Cloud sync & versions'
                 : lang === 'zh-CN'
                   ? '登录云同步'
                   : 'Sign in for cloud sync'
@@ -191,9 +199,13 @@ export function TopNav() {
               className={cn(
                 'h-1.5 w-1.5 rounded-full',
                 isConnected
-                  ? wsConnected
-                    ? 'bg-emerald-500'
-                    : 'bg-amber-500'
+                  ? account.conflict
+                    ? 'bg-destructive'
+                    : account.localDirty
+                      ? 'bg-amber-500'
+                      : wsConnected
+                        ? 'bg-emerald-500'
+                        : 'bg-sky-500'
                   : account.status === 'error'
                     ? 'bg-destructive'
                     : 'bg-muted-foreground/45'

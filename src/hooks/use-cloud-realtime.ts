@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { QUERY_KEYS, useSyncAccountQuery } from '@/hooks/use-harbor-data'
 import { DEFAULT_SYNC_ACCOUNT } from '@/lib/chrome-adapter'
 import {
+  AUTO_SYNC_INTERVAL_MS,
   getCloudClientId,
-  pullWorkspaceFromCloud,
+  performSmartCloudSync,
   requestWsTicketCloud,
+  STARTUP_SYNC_COOLDOWN_MS,
 } from '@/lib/cloud-sync'
 
 interface CloudRealtimeMessage {
@@ -29,10 +31,12 @@ interface CloudRealtimeMessage {
 }
 
 /**
- * 扩展端原生 WebSocket 实时同步 Hook（连接 Cloudflare Durable Object UserSyncHub）：
- * - 当其他设备推送同步或恢复快照时，立即自动拉取最新云端工作区并刷新界面（无需轮询）；
- * - 当单条待办定时提醒触发时弹出温和通知；
- * - 断网或休眠恢复后自动指数退避重连。
+ * 扩展端云同步调度 + 原生 WebSocket 实时通知 Hook：
+ * 1. 打开工作区时同步校验一次（多标签页 30 秒内去重），仅在内容与云端不一致时生成版本；
+ * 2. 开启自动同步时每 3 小时后台定期检查同步一次；
+ * 3. 连接 Cloudflare Durable Object UserSyncHub 接收其他设备更新：
+ *    - 本地无未同步修改 -> 自动拉取最新配置；
+ *    - 本地也有未同步修改 -> 标记多设备冲突并提示用户一键智能合并/选择，不覆盖本地修改。
  */
 export function useCloudRealtimeSync() {
   const queryClient = useQueryClient()
@@ -40,10 +44,93 @@ export function useCloudRealtimeSync() {
   const [wsConnected, setWsConnected] = useState(false)
   const accountRef = useRef(account)
   accountRef.current = account
-  const pullingRef = useRef(false)
+  const syncingRef = useRef(false)
+  const startupCheckedTokenRef = useRef<string | null>(null)
 
   const enabled = account.status === 'connected' && Boolean(account.token)
 
+  const invalidateAllWorkspaceQueries = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.syncAccount }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.theme }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.search }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.quickLinks }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.quickLinkGroups }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.savedSessions }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.manualGroups }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.todos }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.readingQueue }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.accelerator }),
+    ])
+  }, [queryClient])
+
+  const runSmartSyncCheck = useCallback(
+    async (
+      trigger: 'startup' | 'periodic',
+      options?: { notifyPulledDevice?: string; forceCheck?: boolean }
+    ) => {
+      const current = accountRef.current
+      if (
+        current.status !== 'connected' ||
+        !current.token ||
+        !current.autoSync
+      ) {
+        return
+      }
+      if (
+        !options?.forceCheck &&
+        trigger === 'startup' &&
+        current.lastAutoCheckAt &&
+        Date.now() - current.lastAutoCheckAt < STARTUP_SYNC_COOLDOWN_MS
+      ) {
+        return
+      }
+      if (syncingRef.current) return
+      syncingRef.current = true
+      try {
+        const res = await performSmartCloudSync(current, { trigger })
+        queryClient.setQueryData(QUERY_KEYS.syncAccount, res.account)
+        if (res.outcome === 'pulled') {
+          await invalidateAllWorkspaceQueries()
+          toast.success(
+            `已同步来自 ${options?.notifyPulledDevice || res.deviceName || '云端'} 的更新（v${res.revision}）`
+          )
+        } else if (res.outcome === 'conflict') {
+          toast.warning(
+            `检测到多设备版本冲突（云端 v${res.conflict.remoteRevision}），请在云同步面板选择合并方式`
+          )
+        }
+      } catch {
+        // 静默容错，不影响离线本地工作区使用
+      } finally {
+        syncingRef.current = false
+      }
+    },
+    [invalidateAllWorkspaceQueries, queryClient]
+  )
+
+  // 1. 打开时同步校验一次 + 每 3 小时定时同步
+  useEffect(() => {
+    if (!enabled || !account.autoSync || !account.token) {
+      startupCheckedTokenRef.current = null
+      return
+    }
+
+    if (startupCheckedTokenRef.current !== account.token) {
+      startupCheckedTokenRef.current = account.token
+      void runSmartSyncCheck('startup')
+    }
+
+    const periodicTimer = setInterval(() => {
+      void runSmartSyncCheck('periodic', { forceCheck: true })
+    }, AUTO_SYNC_INTERVAL_MS)
+
+    return () => {
+      clearInterval(periodicTimer)
+    }
+  }, [enabled, account.autoSync, account.token, runSmartSyncCheck])
+
+  // 2. WebSocket 实时事件通道
   useEffect(() => {
     if (!enabled || typeof WebSocket === 'undefined') {
       setWsConnected(false)
@@ -106,32 +193,10 @@ export function useCloudRealtimeSync() {
             ) {
               return
             }
-            if (pullingRef.current) return
-            pullingRef.current = true
-            try {
-              const pulled = await pullWorkspaceFromCloud(latestAccount)
-              if (pulled.hasRemote) {
-                await Promise.all([
-                  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.syncAccount }),
-                  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.theme }),
-                  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.search }),
-                  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.quickLinks }),
-                  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.quickLinkGroups }),
-                  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.savedSessions }),
-                  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.manualGroups }),
-                  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.todos }),
-                  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.readingQueue }),
-                  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.accelerator }),
-                ])
-                toast.success(
-                  `已实时同步来自 ${msg.deviceName || '其他设备'} 的更新（v${pulled.revision}）`
-                )
-              }
-            } catch {
-              // 静默容错，下次推送或手动拉取会补偿
-            } finally {
-              pullingRef.current = false
-            }
+            await runSmartSyncCheck('startup', {
+              notifyPulledDevice: msg.deviceName,
+              forceCheck: true,
+            })
           } else if (msg.type === 'reminder_sent' && msg.todoTitle) {
             toast.info(`定时邮件提醒已发送：${msg.todoTitle}`)
           } else if (msg.type === 'email_prefs_updated' && msg.prefs) {
@@ -177,7 +242,7 @@ export function useCloudRealtimeSync() {
         }
       }
     }
-  }, [enabled, account.serverUrl, account.token, queryClient])
+  }, [enabled, account.serverUrl, account.token, runSmartSyncCheck])
 
   return { wsConnected }
 }

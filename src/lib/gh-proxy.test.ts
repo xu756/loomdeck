@@ -7,9 +7,11 @@ import {
   buildProxyUrl,
   buildRepoWebBoostUrl,
   DEFAULT_ACCELERATOR_SETTINGS,
+  detectGitHubRepoVisibility,
   extractTargetGitHubUrl,
   getAllProxyNodes,
   normalizeDockerImage,
+  normalizeGitHubTargetForProxy,
   normalizeProxyHost,
   parseGitHubResource,
   PRESET_PROXY_NODES,
@@ -334,3 +336,166 @@ describe('GitHub browsing acceleration helpers', () => {
     ).toEqual([])
   })
 })
+
+describe('Private repo raw file URL normalization & visibility detection', () => {
+  it('rewrites github.com /raw/refs/heads/... and /raw/... to /blob/... for GH-Proxy token modes', () => {
+    const rawRefsUrl =
+      'https://github.com/xu756/blog/raw/refs/heads/main/package.json'
+    expect(normalizeGitHubTargetForProxy(rawRefsUrl)).toBe(
+      'https://github.com/xu756/blog/blob/main/package.json'
+    )
+
+    expect(
+      buildProxyUrl({
+        domain: 'v4.gh-proxy.org',
+        targetUrl: rawRefsUrl,
+        token: 'ghp_test123',
+        useToken: true,
+        tokenMode: 'path_prefix',
+      })
+    ).toBe(
+      'https://v4.gh-proxy.org/token/ghp_test123/https://github.com/xu756/blog/blob/main/package.json'
+    )
+
+    expect(
+      buildProxyUrl({
+        domain: 'v4.gh-proxy.org',
+        targetUrl: rawRefsUrl,
+        token: 'ghp_test123',
+        useToken: true,
+        tokenMode: 'target_auth',
+      })
+    ).toBe(
+      'https://v4.gh-proxy.org/https://oauth2:ghp_test123@github.com/xu756/blog/blob/main/package.json'
+    )
+
+    // Tags and plain /raw/ also rewrite cleanly to /blob/
+    expect(
+      normalizeGitHubTargetForProxy(
+        'https://github.com/xu756/blog/raw/refs/tags/v1.0/config.yaml'
+      )
+    ).toBe('https://github.com/xu756/blog/blob/v1.0/config.yaml')
+    expect(
+      normalizeGitHubTargetForProxy(
+        'https://github.com/xu756/blog/raw/main/config.yaml'
+      )
+    ).toBe('https://github.com/xu756/blog/blob/main/config.yaml')
+
+    // raw.githubusercontent.com /refs/heads/ stripped to clean branch path
+    expect(
+      normalizeGitHubTargetForProxy(
+        'https://raw.githubusercontent.com/xu756/blog/refs/heads/main/config.yaml'
+      )
+    ).toBe('https://raw.githubusercontent.com/xu756/blog/main/config.yaml')
+
+    // Source archives (/archive/refs/heads/) must stay untouched
+    expect(
+      normalizeGitHubTargetForProxy(
+        'https://github.com/xu756/blog/archive/refs/heads/main.zip'
+      )
+    ).toBe('https://github.com/xu756/blog/archive/refs/heads/main.zip')
+  })
+
+  it('detects private/public repo visibility across React embeddedData, badges, lock icons, and meta tags', () => {
+    const makeMockDoc = (config: {
+      selectors?: Record<string, { textContent?: string; attrs?: Record<string, string>; matches?: string[] } | null>
+      selectorAll?: Record<string, Array<{ textContent?: string; attrs?: Record<string, string>; matches?: string[] }>>
+    }) => {
+      const wrap = (node: { textContent?: string; attrs?: Record<string, string>; matches?: string[] }) => ({
+        textContent: node.textContent ?? '',
+        getAttribute: (name: string) => node.attrs?.[name] ?? null,
+        matches: (sel: string) => (node.matches ?? []).some((m) => sel.includes(m)),
+        querySelectorAll: (sel: string) =>
+          (config.selectorAll?.[sel] ?? []).map(wrap),
+      })
+
+      return {
+        querySelector: (sel: string) => {
+          const hit = config.selectors?.[sel]
+          return hit ? (wrap(hit) as unknown as Element) : null
+        },
+        querySelectorAll: (sel: string) =>
+          (config.selectorAll?.[sel] ?? []).map(wrap) as unknown as NodeListOf<Element>,
+      }
+    }
+
+    // 1. Modern React /blob page with embeddedData isPrivate: true
+    const reactPrivateDoc = makeMockDoc({
+      selectorAll: {
+        'script[data-target="react-app.embeddedData"], react-app script[type="application/json"]':
+          [
+            {
+              textContent: JSON.stringify({
+                payload: {
+                  repo: {
+                    ownerLogin: 'xu756',
+                    name: 'blog',
+                    isPrivate: true,
+                    public: false,
+                  },
+                },
+              }),
+            },
+          ],
+      },
+    })
+    expect(
+      detectGitHubRepoVisibility(reactPrivateDoc, {
+        owner: 'xu756',
+        repo: 'blog',
+      })
+    ).toBe('private')
+
+    // 2. Classic repo header lock icon
+    const lockIconDoc = makeMockDoc({
+      selectors: {
+        '#repo-title-component svg.octicon-lock': {},
+      },
+    })
+    expect(
+      detectGitHubRepoVisibility(lockIconDoc, { owner: 'xu756', repo: 'blog' })
+    ).toBe('private')
+
+    // 3. Octolytics meta tag matching current NWO
+    const metaPrivateDoc = makeMockDoc({
+      selectors: {
+        'meta[name="octolytics-dimension-repository_public"]': {
+          attrs: { content: 'false' },
+        },
+        'meta[name="octolytics-dimension-repository_nwo"]': {
+          attrs: { content: 'xu756/blog' },
+        },
+      },
+    })
+    expect(
+      detectGitHubRepoVisibility(metaPrivateDoc, {
+        owner: 'xu756',
+        repo: 'blog',
+      })
+    ).toBe('private')
+
+    // 4. Stale octolytics meta tag from another repo must NOT mark current repo private
+    expect(
+      detectGitHubRepoVisibility(metaPrivateDoc, {
+        owner: 'xu756',
+        repo: 'loomdeck',
+      })
+    ).toBe('unknown')
+
+    // 5. Explicit Public visibility badge
+    const publicBadgeDoc = makeMockDoc({
+      selectors: {
+        '[data-testid="repository-visibility-label"]': {
+          textContent: 'Public',
+        },
+      },
+    })
+    expect(
+      detectGitHubRepoVisibility(publicBadgeDoc, {
+        owner: 'xu756',
+        repo: 'loomdeck',
+      })
+    ).toBe('public')
+  })
+})
+

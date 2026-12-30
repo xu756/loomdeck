@@ -453,6 +453,204 @@ export function parseGitHubResource(
   }
 }
 
+/**
+ * Normalizes GitHub file URLs into the canonical format supported by GH-Proxy
+ * (especially for Private repositories with PAT tokens).
+ *
+ * Per GH-Proxy docs & behavior:
+ * - https://github.com/{owner}/{repo}/raw/refs/heads/{branch}/{path} -> https://github.com/{owner}/{repo}/blob/{branch}/{path}
+ * - https://github.com/{owner}/{repo}/raw/refs/tags/{tag}/{path}     -> https://github.com/{owner}/{repo}/blob/{tag}/{path}
+ * - https://github.com/{owner}/{repo}/raw/{branch}/{path}            -> https://github.com/{owner}/{repo}/blob/{branch}/{path}
+ * - https://raw.githubusercontent.com/{owner}/{repo}/refs/heads/{b}/{p} -> https://raw.githubusercontent.com/{owner}/{repo}/{b}/{p}
+ *
+ * Leaves /archive/refs/heads/... and gist URLs untouched.
+ */
+export function normalizeGitHubTargetForProxy(targetUrl: string): string {
+  const trimmed = targetUrl.trim()
+  if (!trimmed) return ''
+
+  try {
+    const parsed = new URL(trimmed)
+    const host = parsed.hostname.toLowerCase()
+
+    if (host === 'github.com') {
+      const rawRefsMatch = parsed.pathname.match(
+        /^\/([^/]+)\/([^/]+)\/raw\/refs\/(?:heads|tags)\/(.+)$/
+      )
+      if (rawRefsMatch) {
+        const [, owner, repo, rest] = rawRefsMatch
+        return `${parsed.protocol}//${parsed.host}/${owner}/${repo}/blob/${rest}${parsed.search}${parsed.hash}`
+      }
+
+      const rawPlainMatch = parsed.pathname.match(
+        /^\/([^/]+)\/([^/]+)\/raw\/(.+)$/
+      )
+      if (rawPlainMatch) {
+        const [, owner, repo, rest] = rawPlainMatch
+        return `${parsed.protocol}//${parsed.host}/${owner}/${repo}/blob/${rest}${parsed.search}${parsed.hash}`
+      }
+    }
+
+    if (host === 'raw.githubusercontent.com' || host === 'raw.github.com') {
+      const rawHostRefsMatch = parsed.pathname.match(
+        /^\/([^/]+)\/([^/]+)\/refs\/(?:heads|tags)\/(.+)$/
+      )
+      if (rawHostRefsMatch) {
+        const [, owner, repo, rest] = rawHostRefsMatch
+        return `${parsed.protocol}//${parsed.host}/${owner}/${repo}/${rest}${parsed.search}${parsed.hash}`
+      }
+    }
+  } catch {
+    return trimmed
+  }
+
+  return trimmed
+}
+
+export type RepoVisibilityResult = 'private' | 'public' | 'unknown'
+
+const PRIVATE_VISIBILITY_RE = /^(private|internal)(?:\s+(?:template|archive))?$/i
+const PUBLIC_VISIBILITY_RE = /^public(?:\s+(?:template|archive))?$/i
+
+/**
+ * Robustly detects whether the current GitHub repository page is Private/Internal or Public
+ * across both classic GitHub headers and modern React/Turbo views (/blob, /tree, /releases, etc.).
+ */
+export function detectGitHubRepoVisibility(
+  doc: Pick<Document, 'querySelector' | 'querySelectorAll'>,
+  currentRepo?: { owner: string; repo: string } | null
+): RepoVisibilityResult {
+  const expectedNwo = currentRepo
+    ? `${currentRepo.owner}/${currentRepo.repo}`.toLowerCase()
+    : null
+
+  // 1. Explicit visibility badges in repo header / title / breadcrumbs
+  const badgeScopes = [
+    '#repo-title-component',
+    '#repository-container-header',
+    '[data-testid="repository-container-header"]',
+    '.AppHeader-context',
+    'main header',
+  ]
+
+  for (const scopeSelector of badgeScopes) {
+    const scope = doc.querySelector(scopeSelector)
+    if (!scope) continue
+    const badges = scope.querySelectorAll(
+      '[data-testid="repository-visibility-label"], .Label, span'
+    )
+    for (const el of badges) {
+      const text = el.textContent?.trim() ?? ''
+      if (!text || text.length > 32) continue
+      if (PRIVATE_VISIBILITY_RE.test(text)) return 'private'
+      if (
+        PUBLIC_VISIBILITY_RE.test(text) &&
+        (el.matches('[data-testid="repository-visibility-label"], .Label') ||
+          scopeSelector === '#repo-title-component')
+      ) {
+        return 'public'
+      }
+    }
+  }
+
+  // Global testid badge fallback (modern React views without #repository-container-header)
+  const directBadge = doc.querySelector(
+    '[data-testid="repository-visibility-label"]'
+  )
+  if (directBadge) {
+    const text = directBadge.textContent?.trim() ?? ''
+    if (PRIVATE_VISIBILITY_RE.test(text)) return 'private'
+    if (PUBLIC_VISIBILITY_RE.test(text)) return 'public'
+  }
+
+  // 2. Lock icon next to repo title / breadcrumb (strictly scoped away from locked issue banners)
+  const lockScopes = [
+    '#repo-title-component svg.octicon-lock',
+    '#repository-container-header svg.octicon-lock',
+    '[data-testid="repository-container-header"] svg.octicon-lock',
+    '.AppHeader-context svg.octicon-lock',
+  ]
+  for (const sel of lockScopes) {
+    if (doc.querySelector(sel)) return 'private'
+  }
+
+  // 3. Embedded GitHub React payload (<script type="application/json" data-target="react-app.embeddedData">)
+  const embeddedScripts = doc.querySelectorAll(
+    'script[data-target="react-app.embeddedData"], react-app script[type="application/json"]'
+  )
+  for (const script of embeddedScripts) {
+    const raw = script.textContent
+    if (!raw || raw.length > 2_000_000) continue
+    try {
+      const data = JSON.parse(raw) as {
+        payload?: {
+          repo?: {
+            ownerLogin?: string
+            name?: string
+            isPrivate?: boolean
+            public?: boolean
+            visibility?: string
+          }
+          repository?: {
+            ownerLogin?: string
+            name?: string
+            isPrivate?: boolean
+            private?: boolean
+            public?: boolean
+            visibility?: string
+          }
+        }
+      }
+      const repoObj = data?.payload?.repo ?? data?.payload?.repository
+      if (!repoObj || typeof repoObj !== 'object') continue
+
+      if (expectedNwo && repoObj.ownerLogin && repoObj.name) {
+        const payloadNwo = `${repoObj.ownerLogin}/${repoObj.name}`.toLowerCase()
+        if (payloadNwo !== expectedNwo) continue
+      }
+
+      if (
+        repoObj.isPrivate === true ||
+        ('private' in repoObj && repoObj.private === true) ||
+        repoObj.public === false ||
+        repoObj.visibility === 'private' ||
+        repoObj.visibility === 'internal'
+      ) {
+        return 'private'
+      }
+      if (
+        repoObj.isPrivate === false ||
+        ('private' in repoObj && repoObj.private === false) ||
+        repoObj.public === true ||
+        repoObj.visibility === 'public'
+      ) {
+        return 'public'
+      }
+    } catch {
+      // ignore malformed script payloads
+    }
+  }
+
+  // 4. GitHub octolytics <meta> tags (cross-checked against repository_nwo to avoid stale Turbo state)
+  const publicMeta = doc.querySelector(
+    'meta[name="octolytics-dimension-repository_public"]'
+  )
+  if (publicMeta) {
+    const nwoMeta = doc.querySelector(
+      'meta[name="octolytics-dimension-repository_nwo"]'
+    )
+    const metaNwo = nwoMeta?.getAttribute('content')?.trim().toLowerCase()
+    const nwoMatches = !expectedNwo || !metaNwo || metaNwo === expectedNwo
+    if (nwoMatches) {
+      const val = publicMeta.getAttribute('content')?.trim().toLowerCase()
+      if (val === 'false') return 'private'
+      if (val === 'true') return 'public'
+    }
+  }
+
+  return 'unknown'
+}
+
 function injectCredentialIntoTargetUrl(
   targetUrl: string,
   token: string
@@ -475,7 +673,7 @@ export interface BuildProxyUrlOptions {
 
 export function buildProxyUrl(options: BuildProxyUrlOptions): string {
   const host = normalizeProxyHost(options.domain) || 'v4.gh-proxy.org'
-  const target = options.targetUrl.trim()
+  const target = normalizeGitHubTargetForProxy(options.targetUrl)
   const token = options.useToken ? options.token?.trim() : ''
   const mode: PrivateTokenMode = options.tokenMode ?? 'path_prefix'
 

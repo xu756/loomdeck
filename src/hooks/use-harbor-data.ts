@@ -38,7 +38,6 @@ import {
   subscribeStorageChanges,
   subscribeTabRuntimeEvents,
 } from '@/lib/chrome-adapter'
-import { pushWorkspaceToCloud } from '@/lib/cloud-sync'
 import type {
   AcceleratorHistoryItem,
   AcceleratorSettings,
@@ -69,30 +68,42 @@ export const QUERY_KEYS = {
   syncAccount: ['sync-account'] as const,
 }
 
-let autoSyncTimer: ReturnType<typeof setTimeout> | null = null
+let dirtyMarkTimer: ReturnType<typeof setTimeout> | null = null
 
-export function scheduleCloudAutoSync(
+/**
+ * 本地编辑不再每次修改都立即向云端创建版本；
+ * 仅轻量标记存在未同步改动，交由打开时 / 每 3 小时定时同步 / 手动推送在校验不一致时生成版本。
+ */
+export function markWorkspaceDirty(
   onComplete?: (next: SyncAccountState) => void
 ) {
-  if (autoSyncTimer) clearTimeout(autoSyncTimer)
-  autoSyncTimer = setTimeout(() => {
+  if (dirtyMarkTimer) clearTimeout(dirtyMarkTimer)
+  dirtyMarkTimer = setTimeout(() => {
     void (async () => {
       const account = await getSyncAccount()
-      if (account.status !== 'connected' || !account.autoSync || !account.token) {
+      if (account.status !== 'connected' || !account.token) {
         return
       }
-      try {
-        const res = await pushWorkspaceToCloud(account, {
-          source: 'auto',
-          force: false,
-        })
-        onComplete?.(res.account)
-      } catch {
-        // Silent background error; reflected in syncAccount.lastError
+      const now = Date.now()
+      if (
+        account.localDirty &&
+        account.localModifiedAt &&
+        now - account.localModifiedAt < 10_000
+      ) {
+        return
       }
+      const next: SyncAccountState = {
+        ...account,
+        localDirty: true,
+        localModifiedAt: now,
+      }
+      await saveSyncAccount(next)
+      onComplete?.(next)
     })()
-  }, 2500)
+  }, 400)
 }
+
+export const scheduleCloudAutoSync = markWorkspaceDirty
 
 export function useChromeLiveSync() {
   const queryClient = useQueryClient()
